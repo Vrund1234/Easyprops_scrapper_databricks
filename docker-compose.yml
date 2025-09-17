@@ -1,0 +1,15 @@
+services:
+  ad-extractor-app:
+    build: .
+    container_name: ad-extractor-app
+    ports:
+      - "8501:8501"
+    env_file:
+      - .env
+    volumes:
+      - .:/app:cached
+      # Persist scraped images and output on your local machine
+      - ./scraped_images:/app/scraped_images
+      - ./output_ads:/app/output_ads
+      - ./temp_screenshots:/app/temp_screenshots
+    restart: unless-stopped
