@@ -218,7 +218,8 @@ else:
                     url_to_scrape = source['url']
                     if source['author'] == "Gujarat Samachar": date_str = source['date'].strftime(
                         '%d-%m-%Y'); url_to_scrape = f"https://epaper.gujaratsamachar.com/ahmedabad/{date_str}/{source['page_number']}"
-                    command = [sys.executable, script_to_run, "--url", url_to_scrape]
+                    # command = [sys.executable, script_to_run, "--url", url_to_scrape]
+                    command = [sys.executable, "-u", script_to_run, "--url", url_to_scrape]
                     if source['author'] in ["Times of India", "Sandesh", "Nav Gujarat Samay",
                                             "Gujarat Samachar"]: command.extend(["--page", str(source['page_number'])])
                     if source['author'] == "Times of India": command.extend(
@@ -229,9 +230,23 @@ else:
                         if img_path and os.path.exists(img_path):
                             source['image_to_process'] = source['preview_image'] = img_path
                         else:
-                            source['error_message'] = f"Scraper ran but returned an invalid path. Log: {result.stderr}"
+                            # This handles cases where the script runs but gives no output
+                            error_details = f"Scraper ran but returned an invalid path or no output.\n\n--- STDERR ---\n{result.stderr}"
+                            print(error_details, file=sys.stderr)
+                            source['error_message'] = error_details
+
+                    except subprocess.CalledProcessError as e:
+                        # This specifically catches errors where the script fails (non-zero exit code)
+                        error_details = f"The scraper script failed with an error.\n\n--- STDERR ---\n{e.stderr}"
+                        print(error_details, file=sys.stderr)
+                        source['error_message'] = error_details
+
                     except Exception as e:
-                        source['error_message'] = f"Scraper process failed: {getattr(e, 'stderr', e)}"
+                        # This is a general catch-all for other errors like timeouts
+                        error_details = f"An unexpected error occurred: {e}"
+                        print(error_details, file=sys.stderr)
+                        source['error_message'] = error_details
+                    # --- END OF MODIFIED BLOCK ---
 
         with cols[5]:  # Remove Button
             st.markdown("<br>", unsafe_allow_html=True);

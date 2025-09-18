@@ -4,6 +4,7 @@ services:
     container_name: ad-extractor-app
     ports:
       - "8501:8501"
+      - "5901:5901"
     env_file:
       - .env
     volumes:
@@ -13,3 +14,26 @@ services:
       - ./output_ads:/app/output_ads
       - ./temp_screenshots:/app/temp_screenshots
     restart: unless-stopped
+
+  keep-alive-worker:
+    build: . # Uses the same image as the app
+    container_name: keep-alive-worker
+    depends_on:
+      - ad-extractor-app
+    volumes:
+      - .:/app:cached
+      # Link the SAME profile volume to this service
+      - chrome_profile:/app/DivyaBaskarChromeProfile
+    # This command runs the script, waits 3 hours (10800s), and repeats forever
+    command: >
+      sh -c "while true; do 
+               echo 'Worker: waiting for 10 seconds before first run...'; 
+               sleep 10; 
+               python keep-alive.py; 
+               echo 'Worker: sleeping for 3 hours...'; 
+               sleep 10800; 
+             done"
+    restart: unless-stopped
+
+volumes:
+  chrome_profile:

@@ -7,24 +7,56 @@ FROM python:3.13
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1
 
-# Prevent prompts during apt-get install
-# Copy the requirements file into the container
-COPY requirements.txt .
-
-# Install system dependencies, including the Microsoft ODBC Driver 18
-RUN apt-get update && apt-get install -y curl gnupg && \
-    curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /usr/share/keyrings/microsoft-prod.gpg && \
-    curl -fsSL https://packages.microsoft.com/config/debian/12/prod.list > /etc/apt/sources.list.d/mssql-release.list && \
-    apt-get update && \
-    ACCEPT_EULA=Y apt-get install -y msodbcsql18 && \
-    apt-get install -y \
+# Install all system dependencies in a single, efficient layer
+RUN apt-get update && apt-get install -y \
+    # --- Tools for adding software repositories ---
+    curl \
+    gnupg \
+    wget \
+    # --- VNC and Desktop Environment for setup ---
+    xvfb \
+    tightvncserver \
+    xfce4 \
+    xfce4-goodies \
+    dbus-x11 \
+    # --- THE FIX: Install the core fonts needed by the X server ---
+    xfonts-base \
+    # --- CRITICAL: Add missing font and other dependencies for Chrome ---
+    fonts-liberation \
+    libnss3 \
+    # --- Your other system dependencies ---
     unixodbc-dev \
     tesseract-ocr \
     gcc \
     g++ \
     libgl1 \
     libglib2.0-0 \
-    && rm -rf /var/lib/apt/lists/*
+    --no-install-recommends && \
+    \
+    # --- Add Google Chrome's official repository (more reliable than wget) ---
+    curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /usr/share/keyrings/google-chrome-keyring.gpg && \
+    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome-keyring.gpg] http://dl.google.com/linux/chrome/deb/ stable main" > /etc/apt/sources.list.d/google-chrome.list && \
+    \
+    # --- Add Microsoft's official repository for ODBC ---
+    curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /usr/share/keyrings/microsoft-prod.gpg && \
+    curl -fsSL https://packages.microsoft.com/config/debian/12/prod.list > /etc/apt/sources.list.d/mssql-release.list && \
+    \
+    # --- Update package lists again after adding new repositories ---
+    apt-get update && \
+    \
+    # --- Now install software from the new repositories ---
+    ACCEPT_EULA=Y apt-get install -y \
+    google-chrome-stable \
+    msodbcsql18 \
+    --no-install-recommends && \
+    \
+    # --- Clean up to reduce final image size ---
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
+
+
+# Copy the requirements file into the container
+COPY requirements.txt .
 
 # Install Python dependencies
 RUN pip install --no-cache-dir -r requirements.txt
@@ -35,6 +67,7 @@ COPY . .
 
 # Expose the port Streamlit runs on
 EXPOSE 8501
+EXPOSE 5901
 
 # Command to run the Streamlit app when the container launches
 CMD ["streamlit", "run", "app.py", "--server.port=8501", "--server.address=0.0.0.0", "--server.headless=true"]
