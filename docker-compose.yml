@@ -23,6 +23,7 @@ services:
     volumes:
       - .:/app:cached
       # Link the SAME profile volume to this service
+      # - chrome_profile:/app/DivyaBaskarChromeProfile
     # This command runs the script, waits 3 hours (10800s), and repeats forever
     command: >
       sh -c "while true; do 

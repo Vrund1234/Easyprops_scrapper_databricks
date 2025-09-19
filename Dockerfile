@@ -1,7 +1,7 @@
 # Dockerfile
 
 # Use an official Python runtime as a parent image
-FROM python:3.13
+FROM python:3.12-slim
 
 # Set the working directory in the container
 WORKDIR /app
@@ -27,6 +27,7 @@ RUN apt-get update && apt-get install -y \
     # --- Your other system dependencies ---
     unixodbc-dev \
     tesseract-ocr \
+    tesseract-ocr-guj \
     gcc \
     g++ \
     libgl1 \
