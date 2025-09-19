@@ -1097,8 +1097,10 @@ def extract_ads_from_columns(image_paths: List[str], meta_info: Dict) -> List[Di
                 if ln.strip().startswith("Type |") or all(c in ' -|' for c in ln):
                     continue
                 cols = [c.strip() for c in ln.split("|")]
-                if len(cols) != 11:
+                if len(cols) < 11:
+                    logger.warning(f"⚠️ Skipping malformed row (len={len(cols)}): {ln}")
                     continue
+
                 ad_data = {
                     "Type": cols[0] or None, "Value": cols[1] or None, "UOM": cols[2] or None,
                     "Address": cols[3] or None, "City": cols[4] or None, "Locality": cols[5] or None,
