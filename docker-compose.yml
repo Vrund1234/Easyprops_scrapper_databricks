@@ -3,8 +3,8 @@ services:
     build: .
     container_name: ad-extractor-app
     ports:
-      - "8501:8501"
-      - "5901:5901"
+      - "3501:3501"
+      - "3901:5901"
     env_file:
       - .env
     volumes:
