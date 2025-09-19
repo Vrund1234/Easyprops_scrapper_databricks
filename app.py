@@ -226,12 +226,12 @@ else:
                         ["--date", source['date'].strftime('%Y-%m-%d')])
                     try:
                         result = subprocess.run(command, capture_output=True, text=True, check=True, timeout=180)
-                        img_path = result.stdout.strip()
+                        img_path = result.stdout.strip().splitlines()[-1]  # last line from stdout
+                        img_path = os.path.abspath(img_path)  # normalize absolute path
                         if img_path and os.path.exists(img_path):
                             source['image_to_process'] = source['preview_image'] = img_path
                         else:
-                            # This handles cases where the script runs but gives no output
-                            error_details = f"Scraper ran but returned an invalid path or no output.\n\n--- STDERR ---\n{result.stderr}"
+                            error_details = f"Scraper ran but returned invalid path or no output.\n\n--- STDERR ---\n{result.stderr}"
                             print(error_details, file=sys.stderr)
                             source['error_message'] = error_details
 

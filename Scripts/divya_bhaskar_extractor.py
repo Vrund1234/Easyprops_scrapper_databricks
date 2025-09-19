@@ -133,5 +133,5 @@ if __name__ == "__main__":
     image_path = main_scraper(args.url, headless=False)
 
     if image_path:
-        # This is the final output sent back to the Streamlit app
-        print(image_path, flush=True)
+        abs_path = os.path.abspath(image_path)
+        print(abs_path, flush=True)   # Always print absolute path
