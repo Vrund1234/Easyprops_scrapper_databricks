@@ -67,8 +67,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
 # Expose the port Streamlit runs on
-EXPOSE 8501
-EXPOSE 5901
+EXPOSE 3501
+EXPOSE 3901
 
 # Command to run the Streamlit app when the container launches
 CMD ["streamlit", "run", "app.py", "--server.port=3501", "--server.address=0.0.0.0", "--server.headless=true"]
