@@ -27,6 +27,7 @@ RUN apt-get update && apt-get install -y \
     # --- Your other system dependencies ---
     unixodbc-dev \
     tesseract-ocr \
+    tesseract-ocr-guj \
     gcc \
     g++ \
     libgl1 \
