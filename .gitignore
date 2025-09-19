@@ -6,3 +6,5 @@ scraped_images
 temp_screenshots
 Browser_Profiles
 DivyaBaskarChromeProfile
+__pycache__/
+*.pyc
