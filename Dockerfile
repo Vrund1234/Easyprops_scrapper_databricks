@@ -71,4 +71,4 @@ EXPOSE 8501
 EXPOSE 5901
 
 # Command to run the Streamlit app when the container launches
-CMD ["streamlit", "run", "app.py", "--server.port=8501", "--server.address=0.0.0.0", "--server.headless=true"]
+CMD ["streamlit", "run", "app.py", "--server.port=3501", "--server.address=0.0.0.0", "--server.headless=true"]
