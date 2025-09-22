@@ -43,7 +43,7 @@ def extract_and_save_image(driver) -> str | None:
     """Finds the e-paper image, handles cookie banners, extracts blob data, and saves it."""
     print("Looking for the e-paper image container...", flush=True)
     try:
-        wait = WebDriverWait(driver, 10)
+        wait = WebDriverWait(driver, 20)
 
         # Attempt to find and click a cookie consent button
         try:
