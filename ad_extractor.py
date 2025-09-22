@@ -1123,7 +1123,7 @@ def extract_ads_from_columns(image_paths: List[str], meta_info: Dict) -> List[Di
 # -------------------------------
 def push_to_raw_data(df: pd.DataFrame) -> Tuple[bool, str, int]:
     logger.info(f"🔹 Pushing {len(df)} ads to database...")
-    if df.empty: return False, "No data provided to push."
+    if df.empty: return False, "No data provided to push.", 0
     conn = None
     try:
         conn = pyodbc.connect(DB_CONN_STR)
