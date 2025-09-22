@@ -1133,7 +1133,7 @@ def push_to_raw_data(df: pd.DataFrame) -> Tuple[bool, str, int]:
                      INSERT INTO raw_data (Type, Value, UOM, Address, City, Locality, Contact_Number_1,
                                            Contact_Number_2, Contact_Number_3, Contact_Number_4,
                                            Property_For, Author_Name, Newspaper_Date, Page_No)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                      """
         for _, row in df.iterrows():
             values = tuple(row.get(k) for k in ClassifiedAd.__fields__.keys())
