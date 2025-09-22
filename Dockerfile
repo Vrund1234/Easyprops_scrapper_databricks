@@ -63,6 +63,11 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 
+# --- Install Playwright and browsers ---
+RUN pip install playwright && \
+    python -m playwright install --with-deps
+
+
 # Copy the rest of your application's code into the container
 COPY . .
 
