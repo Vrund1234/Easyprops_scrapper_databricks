@@ -7,7 +7,7 @@ import time
 options = Options()
 # Use the same Linux path to the profile
 options.add_argument("user-data-dir=/app/DivyaBaskarChromeProfile")
-options.add_argument("--headless")
+# options.add_argument("--headless")
 options.add_argument("--no-sandbox")
 options.add_argument("--disable-dev-shm-usage")
 options.add_argument("--disable-gpu")
@@ -17,7 +17,7 @@ print(f"[{datetime.now()}] --- Running keep-alive script...")
 
 try:
     driver = webdriver.Chrome(options=options)
-    driver.get("https://www.divyabhaskar.co.in/epaper/")
+    driver.get("https://www.divyabhaskar.co.in/epaper/detail-page/ahmedabad-botad/65/2025-09-19?pid=1")
     time.sleep(5) # Wait for page to potentially load/run JS
     print(f"[{datetime.now()}] --- Successfully accessed '{driver.title}' to keep session alive.")
     driver.quit()
