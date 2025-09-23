@@ -1305,6 +1305,7 @@ def process_and_push_scraped_image(
     logger.info(f"🔹 Pushing token metadata with actual pushed records: {actual_no_of_records}")
     push_token_metadata(summary, actual_no_of_records, page_num)
 
+    gemini.token_logger.reset()
     # push_token_metadata(summary)
     logger.info(f"🔹 Push to database result: {push_message}")
 

@@ -20,8 +20,18 @@ try:
     driver.get("https://www.divyabhaskar.co.in/epaper/detail-page/ahmedabad-botad/65/2025-09-19?pid=1")
     time.sleep(5) # Wait for page to potentially load/run JS
     print(f"[{datetime.now()}] --- Successfully accessed '{driver.title}' to keep session alive.")
-    driver.quit()
+    # driver.quit()
+    
+    # 🔄 Keep refreshing every 10 minutes
+    while True:
+        time.sleep(60)  # wait 10 minutes
+        driver.get("https://www.divyabhaskar.co.in/epaper")
+        print(f"[{datetime.now()}] --- Refreshed epaper page to keep session alive")
+
 except Exception as e:
     print(f"[{datetime.now()}] --- An error occurred in keep-alive script: {e}")
 
-print(f"[{datetime.now()}] --- Keep-alive script finished. ---")
+finally:
+    # ⚠️ only runs if loop exits or you manually stop script
+    driver.quit()
+    print(f"[{datetime.now()}] --- Keep-alive script finished. ---")
