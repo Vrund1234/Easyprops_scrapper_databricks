@@ -245,7 +245,7 @@ def pick_valid_numbers(text: str) -> List[str]:
     kw_start = min(kw_positions) if kw_positions else 0
 
     # Regex to catch numbers with optional labels
-    PHONE_LABELS = r"(?:m|mo|mob|mobile|મો|મોબાઈલ|મોબ)\.?:?\s*"
+    PHONE_LABELS = r"(?:M|m|mo|mob|mobile|મો|મોબાઈલ|મોબ)\.?:?\s*"
     pattern = rf"(?:{PHONE_LABELS})?((?:\d[\s\-]?){10})"
 
     clean_numbers = []
