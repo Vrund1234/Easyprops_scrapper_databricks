@@ -41,49 +41,41 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
             )
             page = context.new_page()
 
-            page.goto(url, timeout=90000)
-            page.wait_for_load_state("networkidle")
+            page.goto(url, timeout=60000)
+            page.wait_for_selector("img.epaper-zoom-modal-page test minimize", timeout=25000)
 
-            # ✅ Wait for all thumbnails to appear
-            page.wait_for_selector("img.epaper-news-img", timeout=60000)
-            images = page.locator("img.epaper-news-img").all()
+            images = page.locator("img.epaper-zoom-modal-page test minimize").all()
+            # if len(images) < page_number:
+            #     return None
 
-            logger_msg = f"Found {len(images)} thumbnails on page."
-            print(logger_msg)
+            total_pages = len(images)
+            print(f"📰 Found {total_pages} pages in Sandesh e-paper.")
 
-            if len(images) == 0:
-                print("❌ No images found. Possible layout change or slow load.")
-                return None
+            if total_pages == 0:
+                raise ValueError("No e-paper images found on the page!")
 
-            if page_number > len(images):
-                print(f"⚠️ Page number {page_number} out of range (only {len(images)} available).")
-                return None
+            if page_number > total_pages:
+                print(f"⚠️ Requested page {page_number} exceeds total pages ({total_pages}). Defaulting to last page.")
+                page_number = total_pages
 
-            # ✅ Click to open zoom modal
+
+
             images[page_number - 1].click()
-            page.wait_for_timeout(4000)
+            page.wait_for_timeout(3000)
 
-            # ✅ Handle zoom button
             zoom_button = page.locator("a.new_zoom")
             if zoom_button.count() > 0:
-                zoom_button.first.click()
-                page.wait_for_timeout(3000)
+                zoom_button.click()
+                page.wait_for_timeout(2000)
 
-            # ✅ Get high-quality image
-            try:
-                page.wait_for_selector("img.epaper-zoom-modal-page", timeout=10000)
-            except Exception:
-                print("⚠️ No zoom modal found, trying fallback...")
-                return None
-
-            high_quality_img = page.locator("img.epaper-zoom-modal-page")
+            # ✅ Extract high-quality image src
+            page.wait_for_selector("img.epaper-zoom-modal-page test minimize", timeout=10000)
+            high_quality_img = page.locator("img.epaper-zoom-modal-page test minimize")
             if high_quality_img.count() == 0:
-                print("❌ No zoomed image found.")
                 return None
-
-            src = high_quality_img.first.get_attribute("src")
+            
+            src = high_quality_img.get_attribute("src")
             if not src:
-                print("❌ Zoom image src attribute missing.")
                 return None
 
             # ✅ Download the image
@@ -94,24 +86,26 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
             file_path = os.path.join(temp_dir, file_name)
 
             import requests
-            headers = {"User-Agent": "Mozilla/5.0"}
+            headers = {
+                "User-Agent": "Mozilla/5.0"
+            }
             response = requests.get(src, headers=headers, stream=True)
             if response.status_code == 200:
                 with open(file_path, "wb") as f:
                     for chunk in response.iter_content(1024):
                         f.write(chunk)
             else:
-                print(f"❌ Failed to download image: {response.status_code}")
                 return None
 
             browser.close()
-
+            
+            # ✅ Crop and return
             return crop_epaper_content(file_path)
 
-        except Exception as e:
+        except (Error, Exception) as e:
+            import sys
             print(f"Playwright Error: {e}", file=sys.stderr)
             return None
-
 
 
 def main():
