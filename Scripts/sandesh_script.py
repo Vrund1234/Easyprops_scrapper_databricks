@@ -60,7 +60,7 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
                 page.wait_for_timeout(2000)
 
             # ✅ Extract high-quality image src
-            page.wait_for_selector("img.epaper-zoom-modal-page", timeout=10000)
+            page.wait_for_selector("img.epaper-zoom-modal-page", timeout=40000)
             high_quality_img = page.locator("img.epaper-zoom-modal-page")
             if high_quality_img.count() == 0:
                 return None
