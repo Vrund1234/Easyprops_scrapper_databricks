@@ -37,8 +37,14 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
             browser = p.chromium.launch(headless=True)
             context = browser.new_context(
                 viewport={"width": 1920, "height": 1080},
-                device_scale_factor=2.0
+                device_scale_factor=2.0,
+                user_agent=(
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/125.0.0.0 Safari/537.36"
+                ),
             )
+            
             page = context.new_page()
 
             page.goto(url, timeout=60000)
@@ -57,8 +63,11 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
                 page.wait_for_timeout(2000)
 
             # ✅ Extract high-quality image src
-            page.wait_for_selector("img.epaper-zoom-modal-page", timeout=10000)
-            high_quality_img = page.locator("img.epaper-zoom-modal-page")
+            page.wait_for_selector("img.epaper-zoom-modal-page", timeout=20000)
+            # high_quality_img = page.locator("img.epaper-zoom-modal-page")
+            # Instead of just img.epaper-zoom-modal-page
+            high_quality_img = page.locator("img.epaper-zoom-modal-page, img.epaper-zoom-modal-page.test")
+
             if high_quality_img.count() == 0:
                 return None
             
