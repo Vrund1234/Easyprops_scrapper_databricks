@@ -42,7 +42,10 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
             page = context.new_page()
 
             page.goto(url, timeout=60000)
-            page.wait_for_selector("img.epaper-news-img", timeout=25000)
+            page.wait_for_selector("img.epaper-news-img", timeout=30000)
+
+            # page.wait_for_selector("img.epaper-news-img", timeout=30000, state="visible")
+            # page.wait_for_timeout(3000)  # Give JS time to render
 
             images = page.locator("img.epaper-news-img").all()
             if len(images) < page_number:
