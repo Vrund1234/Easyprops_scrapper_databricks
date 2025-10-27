@@ -32,6 +32,8 @@ def crop_epaper_content(image_path):
         return None
 
 def capture_screenshot(url: str, page_number: int) -> Optional[str]:
+    from playwright.sync_api import TimeoutError
+
     with sync_playwright() as p:
         try:
             browser = p.chromium.launch(headless=True)
@@ -41,41 +43,69 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
             )
             page = context.new_page()
 
-            page.goto(url, timeout=60000)
-            page.wait_for_selector("img.epaper-zoom-modal-page test minimize", timeout=25000)
+            print(f"🌐 Navigating to {url}")
+            page.goto(url, timeout=120000)
+            page.wait_for_load_state("domcontentloaded")
 
-            images = page.locator("img.epaper-zoom-modal-page test minimize").all()
-            # if len(images) < page_number:
-            #     return None
+            # ✅ Wait for the loader or spinner to disappear (if exists)
+            try:
+                page.wait_for_selector(".loader, .loading", state="detached", timeout=15000)
+            except TimeoutError:
+                print("⚠️ Loader not detected or took too long, continuing anyway...")
 
-            total_pages = len(images)
-            print(f"📰 Found {total_pages} pages in Sandesh e-paper.")
+            # ✅ Scroll slowly to trigger lazy-loading
+            for i in range(10):
+                page.mouse.wheel(0, 1000)
+                page.wait_for_timeout(1000)
 
-            if total_pages == 0:
-                raise ValueError("No e-paper images found on the page!")
-
-            if page_number > total_pages:
-                print(f"⚠️ Requested page {page_number} exceeds total pages ({total_pages}). Defaulting to last page.")
-                page_number = total_pages
-
-
-
-            images[page_number - 1].click()
-            page.wait_for_timeout(3000)
-
-            zoom_button = page.locator("a.new_zoom")
-            if zoom_button.count() > 0:
-                zoom_button.click()
+            # ✅ Retry finding image thumbnails
+            for attempt in range(5):
+                images = page.locator("img.epaper-news-img").all()
+                if len(images) > 0:
+                    break
+                print(f"⏳ Waiting for thumbnails... attempt {attempt + 1}")
                 page.wait_for_timeout(2000)
 
-            # ✅ Extract high-quality image src
-            page.wait_for_selector("img.epaper-zoom-modal-page test minimize", timeout=10000)
-            high_quality_img = page.locator("img.epaper-zoom-modal-page test minimize")
-            if high_quality_img.count() == 0:
+            print(f"🖼️ Found {len(images)} image(s) on page")
+
+            if not images:
+                print("❌ No 'img.epaper-news-img' elements found. The site layout might have changed.")
+                browser.close()
                 return None
-            
-            src = high_quality_img.get_attribute("src")
+
+            if page_number > len(images):
+                print(f"⚠️ Page number {page_number} is out of range (only {len(images)} found)")
+                browser.close()
+                return None
+
+            # ✅ Open zoom modal
+            images[page_number - 1].click()
+            page.wait_for_timeout(4000)
+
+            # ✅ Handle zoom button
+            zoom_button = page.locator("a.new_zoom")
+            if zoom_button.count() > 0:
+                zoom_button.first.click()
+                page.wait_for_timeout(3000)
+
+            # ✅ Wait for high-quality modal image
+            try:
+                page.wait_for_selector("img.epaper-zoom-modal-page", timeout=15000)
+            except TimeoutError:
+                print("⚠️ Zoom modal image not found. Retrying scroll...")
+                page.mouse.wheel(0, 1000)
+                page.wait_for_timeout(3000)
+
+            high_quality_img = page.locator("img.epaper-zoom-modal-page")
+            if high_quality_img.count() == 0:
+                print("❌ No zoomed image found.")
+                browser.close()
+                return None
+
+            src = high_quality_img.first.get_attribute("src")
             if not src:
+                print("❌ Zoom image src attribute missing.")
+                browser.close()
                 return None
 
             # ✅ Download the image
@@ -86,26 +116,25 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
             file_path = os.path.join(temp_dir, file_name)
 
             import requests
-            headers = {
-                "User-Agent": "Mozilla/5.0"
-            }
+            headers = {"User-Agent": "Mozilla/5.0"}
+            print(f"📥 Downloading {src}")
             response = requests.get(src, headers=headers, stream=True)
             if response.status_code == 200:
                 with open(file_path, "wb") as f:
                     for chunk in response.iter_content(1024):
                         f.write(chunk)
             else:
+                print(f"❌ Failed to download image: HTTP {response.status_code}")
+                browser.close()
                 return None
 
             browser.close()
-            
-            # ✅ Crop and return
             return crop_epaper_content(file_path)
 
-        except (Error, Exception) as e:
-            import sys
+        except Exception as e:
             print(f"Playwright Error: {e}", file=sys.stderr)
             return None
+
 
 
 def main():
