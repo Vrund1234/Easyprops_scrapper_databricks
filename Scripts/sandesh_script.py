@@ -66,7 +66,7 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
             page.wait_for_selector("img.epaper-zoom-modal-page", timeout=20000)
             # high_quality_img = page.locator("img.epaper-zoom-modal-page")
             # Instead of just img.epaper-zoom-modal-page
-            high_quality_img = page.locator("img.epaper-zoom-modal-page, img.epaper-zoom-modal-page.test")
+            high_quality_img = page.locator("img.epaper-zoom-modal-page")
 
             if high_quality_img.count() == 0:
                 return None
