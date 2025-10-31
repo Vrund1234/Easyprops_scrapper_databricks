@@ -35,27 +35,50 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
     with sync_playwright() as p:
         try:
             browser = p.chromium.launch(headless=True)
-            context = browser.new_context(viewport={"width": 1920, "height": 1080})
+            context = browser.new_context(
+                viewport={"width": 1920, "height": 1080},
+                device_scale_factor=2.0
+            )
             page = context.new_page()
+
             page.goto(url, timeout=60000)
+            page.wait_for_selector("img.epaper-news-img", timeout=25000)
 
-            # Wait for any valid epaper image
-            page.wait_for_selector("img[class*='epaper']", timeout=30000)
+            images = page.locator("img.epaper-news-img").all()
+            if len(images) < page_number:
+                return None
 
-            images = page.locator("img[class*='epaper']").all()
-            if not images:
-                raise ValueError("No e-paper images found on page.")
+            # total_pages = len(images)
+            # print(f"📰 Found {total_pages} pages in Sandesh e-paper.")
 
-            if page_number > len(images):
-                page_number = len(images)
+            # if total_pages == 0:
+            #     raise ValueError("No e-paper images found on the page!")
 
-            img = images[page_number - 1]
-            src = img.get_attribute("src")
+            # if page_number > total_pages:
+            #     print(f"⚠️ Requested page {page_number} exceeds total pages ({total_pages}). Defaulting to last page.")
+            #     page_number = total_pages
 
+
+
+            images[page_number - 1].click()
+            page.wait_for_timeout(3000)
+
+            zoom_button = page.locator("a.new_zoom")
+            if zoom_button.count() > 0:
+                zoom_button.click()
+                page.wait_for_timeout(2000)
+
+            # ✅ Extract high-quality image src
+            page.wait_for_selector("img.epaper-zoom-modal-page", timeout=10000)
+            high_quality_img = page.locator("img.epaper-zoom-modal-page")
+            if high_quality_img.count() == 0:
+                return None
+            
+            src = high_quality_img.get_attribute("src")
             if not src:
-                raise ValueError("Image source not found.")
+                return None
 
-            # Download the image
+            # ✅ Download the image
             temp_dir = "temp_screenshots"
             os.makedirs(temp_dir, exist_ok=True)
             timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
@@ -63,21 +86,26 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
             file_path = os.path.join(temp_dir, file_name)
 
             import requests
-            response = requests.get(src, headers={"User-Agent": "Mozilla/5.0"}, stream=True)
+            headers = {
+                "User-Agent": "Mozilla/5.0"
+            }
+            response = requests.get(src, headers=headers, stream=True)
             if response.status_code == 200:
                 with open(file_path, "wb") as f:
                     for chunk in response.iter_content(1024):
                         f.write(chunk)
             else:
-                raise Exception(f"Failed to download image: {response.status_code}")
+                return None
 
             browser.close()
+            
+            # ✅ Crop and return
             return crop_epaper_content(file_path)
 
-        except Exception as e:
-            print(f"❌ Playwright Error: {e}", file=sys.stderr)
+        except (Error, Exception) as e:
+            import sys
+            print(f"Playwright Error: {e}", file=sys.stderr)
             return None
-
 
 
 def main():
