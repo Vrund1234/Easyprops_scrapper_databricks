@@ -34,12 +34,7 @@ def crop_epaper_content(image_path):
 def capture_screenshot(url: str, page_number: int) -> Optional[str]:
     with sync_playwright() as p:
         try:
-            # browser = p.chromium.launch(headless=True)
-            browser = p.chromium.launch(
-                headless=False,
-                args=["--no-sandbox", "--disable-dev-shm-usage"]
-            )
-
+            browser = p.chromium.launch(headless=True)
             context = browser.new_context(
                 viewport={"width": 1920, "height": 1080},
                 device_scale_factor=2.0
@@ -50,18 +45,18 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
             page.wait_for_selector("img.epaper-news-img", timeout=25000)
 
             images = page.locator("img.epaper-news-img").all()
-            if len(images) < page_number:
-                return None
+            # if len(images) < page_number:
+            #     return None
 
-            # total_pages = len(images)
-            # print(f"📰 Found {total_pages} pages in Sandesh e-paper.")
+            total_pages = len(images)
+            print(f"📰 Found {total_pages} pages in Sandesh e-paper.")
 
-            # if total_pages == 0:
-            #     raise ValueError("No e-paper images found on the page!")
+            if total_pages == 0:
+                raise ValueError("No e-paper images found on the page!")
 
-            # if page_number > total_pages:
-            #     print(f"⚠️ Requested page {page_number} exceeds total pages ({total_pages}). Defaulting to last page.")
-            #     page_number = total_pages
+            if page_number > total_pages:
+                print(f"⚠️ Requested page {page_number} exceeds total pages ({total_pages}). Defaulting to last page.")
+                page_number = total_pages
 
 
 
