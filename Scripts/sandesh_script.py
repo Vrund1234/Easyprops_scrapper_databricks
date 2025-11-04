@@ -45,18 +45,18 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
             page.wait_for_selector("img.epaper-news-img", timeout=25000)
 
             images = page.locator("img.epaper-news-img").all()
-            # if len(images) < page_number:
-            #     return None
+            if len(images) < page_number:
+                return None
 
-            total_pages = len(images)
-            print(f"📰 Found {total_pages} pages in Sandesh e-paper.")
+            # total_pages = len(images)
+            # print(f"📰 Found {total_pages} pages in Sandesh e-paper.")
 
-            if total_pages == 0:
-                raise ValueError("No e-paper images found on the page!")
+            # if total_pages == 0:
+            #     raise ValueError("No e-paper images found on the page!")
 
-            if page_number > total_pages:
-                print(f"⚠️ Requested page {page_number} exceeds total pages ({total_pages}). Defaulting to last page.")
-                page_number = total_pages
+            # if page_number > total_pages:
+            #     print(f"⚠️ Requested page {page_number} exceeds total pages ({total_pages}). Defaulting to last page.")
+            #     page_number = total_pages
 
 
 
