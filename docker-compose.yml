@@ -1,3 +1,5 @@
+version: "3.9"
+
 services:
   ad-extractor-app:
     build: .
@@ -8,31 +10,9 @@ services:
     env_file:
       - .env
     volumes:
-      - .:/app:cached
-      # Persist scraped images and output on your local machine
       - ./scraped_images:/app/scraped_images
       - ./output_ads:/app/output_ads
       - ./temp_screenshots:/app/temp_screenshots
-    restart: unless-stopped
-
-  keep-alive-worker:
-    build: . # Uses the same image as the app
-    container_name: keep-alive-worker
-    depends_on:
-      - ad-extractor-app
-    volumes:
-      - .:/app:cached
-      # Link the SAME profile volume to this service
-      # - chrome_profile:/app/DivyaBaskarChromeProfile
-    # This command runs the script, waits 3 hours (10800s), and repeats forever
-    command: >
-      sh -c "while true; do 
-               echo 'Worker: waiting for 10 seconds before first run...'; 
-               sleep 10; 
-               python keep-alive.py; 
-               echo 'Worker: sleeping for 3 hours...'; 
-               sleep 10800; 
-             done"
     restart: unless-stopped
 
 volumes:
