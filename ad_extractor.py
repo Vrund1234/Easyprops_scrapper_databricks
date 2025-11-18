@@ -228,6 +228,45 @@ def segment_image(image_path: str, author_name: str) -> List[str]:
     else:
         return segment_default(image_path)
 
+def pick_valid_numbers(text: str) -> List[str]:
+    """
+    Return valid phone numbers from a block.
+    - Handles formats like 'M 9408585068', 'Mo: 94085-85068', 'Mob. 9408585068', 'મો 9408585068'
+    - If multiple numbers exist, keep them all (same ad).
+    - If numbers appear *before* property keywords, treat them as spillover and drop.
+    """
+    # Normalize Gujarati digits into English
+    guj_to_eng_map = str.maketrans("૦૧૨૩૪૫૬૭૮૯", "0123456789")
+    text = text.translate(guj_to_eng_map)
+
+    # Property keywords (mark the start of the ad)
+    property_keywords = ["વેચાણ", "વેચાય", "ભાડે", "sale", "rent"]
+    kw_positions = [text.find(kw) for kw in property_keywords if kw in text]
+    kw_start = min(kw_positions) if kw_positions else 0
+
+    # Regex to catch numbers with optional labels
+    PHONE_LABELS = r"(?:M|m|mo|mob|mobile|મો|મોબાઈલ|મોબ)\.?:?\s*"
+    pattern = rf"(?:{PHONE_LABELS})?((?:\d[\s\-]?){10})"
+
+    clean_numbers = []
+    for match in re.finditer(pattern, text, flags=re.IGNORECASE):
+        raw = match.group(1)
+        cleaned = "".join(re.findall(r"\d", raw))
+        if len(cleaned) == 10 and cleaned[0] in "6789":
+            if match.start() >= kw_start:
+                clean_numbers.append(cleaned)
+
+    # If nothing survived filtering → fallback to last number
+    if not clean_numbers:
+        last_match = re.findall(r"(?:\d[\s\-]?){10}", text)
+        if last_match:
+            last_num = "".join(re.findall(r"\d", last_match[-1]))
+            if len(last_num) == 10:
+                return [last_num]
+
+    return clean_numbers
+
+
 
 def segment_divya_bhaskar(image_path: str) -> List[str]:
     """
@@ -286,9 +325,9 @@ def segment_divya_bhaskar(image_path: str) -> List[str]:
 
             start = rows[0]
             for i in range(1, len(rows)):
-                if rows[i] - rows[i - 1] > 28:  # gap → new ad block
+                if rows[i] - rows[i - 1] > 18:  # gap → new ad block
                     end = rows[i - 1]
-                    if end - start > 60:  # tall enough
+                    if end - start > 40:  # tall enough
                         crop = pil_img.crop((x1, start, x2, end))
                         if crop.mode == "RGBA":
                             crop = crop.convert("RGB")
@@ -312,7 +351,17 @@ def segment_divya_bhaskar(image_path: str) -> List[str]:
 
                 crop.save(p)
                 crop.close()  # <-- ✅ Close handle immediately
-                paths.append(p)
+                # paths.append(p)
+                # OCR + number filtering
+                try:
+                    text = pytesseract.image_to_string(Image.open(p), lang="eng+guj").lower()
+                    numbers = pick_valid_numbers(text)
+                    if numbers:
+                        paths.append(p)
+                    else:
+                        os.remove(p)
+                except Exception:
+                    os.remove(p)
 
         logger.info(f"📰 Divya Bhaskar segmentation: {len(paths)} blocks extracted")
         return paths
@@ -321,7 +370,6 @@ def segment_divya_bhaskar(image_path: str) -> List[str]:
     except Exception as e:
         logger.error(f"Error during Divya Bhaskar segmentation: {e}")
         return []
-
 
 def segment_default(image_path: str) -> List[str]:
     """Generic segmentation (works for Gujarat Samachar, Sandesh currently)."""

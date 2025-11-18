@@ -48,6 +48,18 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
             if len(images) < page_number:
                 return None
 
+            # total_pages = len(images)
+            # print(f"📰 Found {total_pages} pages in Sandesh e-paper.")
+
+            # if total_pages == 0:
+            #     raise ValueError("No e-paper images found on the page!")
+
+            # if page_number > total_pages:
+            #     print(f"⚠️ Requested page {page_number} exceeds total pages ({total_pages}). Defaulting to last page.")
+            #     page_number = total_pages
+
+
+
             images[page_number - 1].click()
             page.wait_for_timeout(3000)
 
