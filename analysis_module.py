@@ -5,6 +5,7 @@ import plotly.express as px
 import os
 from dotenv import load_dotenv
 import datetime
+import streamlit.components.v1 as components
 
 # --------------------- PAGE CONFIG ---------------------
 # st.set_page_config(page_title="EasyProps Dashboard", layout="wide", page_icon="🏠")
@@ -243,7 +244,7 @@ def render_dashboard():
         y="Locality",
         z="Count",
         title="Property Type Heatmap (Top 15 Localities)",
-        color_continuous_scale="YlOrRd",
+        color_continuous_scale="Teal",  # Matches dashboard theme (greens/blues)
         text_auto=True,
         height=500
     )
@@ -275,14 +276,155 @@ def render_dashboard():
     with c1:
         st.subheader("📈 New Listing Velocity")
         velocity = df_filtered.groupby("Newspaper_Date").size().reset_index(name="Listings")
-        fig_vel = px.line(velocity, x="Newspaper_Date", y="Listings", title="Daily New Listings Trend", markers=True)
+        
+        # Create an enhanced line chart with area fill
+        fig_vel = px.area(
+            velocity, 
+            x="Newspaper_Date", 
+            y="Listings", 
+            title="Daily New Listings Trend",
+            markers=True
+        )
+        
+        # Update styling for better visual appeal
+        fig_vel.update_traces(
+            line=dict(color='#2196F3', width=3),
+            fillcolor='rgba(33, 150, 243, 0.2)',
+            marker=dict(size=6, color='#2196F3', line=dict(width=2, color='#FFFFFF')),
+            hovertemplate='<b>Date:</b> %{x|%Y-%m-%d}<br><b>Listings:</b> %{y}<extra></extra>'
+        )
+        
+        # Add range slider and better layout
+        fig_vel.update_layout(
+            plot_bgcolor='rgba(0,0,0,0)',
+            paper_bgcolor='rgba(0,0,0,0)',
+            xaxis=dict(
+                rangeslider=dict(visible=False),
+                showgrid=True,
+                gridcolor='rgba(255,255,255,0.1)'
+            ),
+            yaxis=dict(
+                showgrid=True,
+                gridcolor='rgba(255,255,255,0.1)'
+            ),
+            hovermode='x unified',
+            margin=dict(l=20, r=20, t=60, b=20)
+        )
+        
         st.plotly_chart(fig_vel, use_container_width=True)
 
     with c2:
         st.subheader("📌 Sale vs Rent")
-        fig_sr = px.pie(df_filtered, names="Property_For", title="Sale / Rent Split",
-                        color_discrete_sequence=px.colors.qualitative.Set2)
-        st.plotly_chart(fig_sr, use_container_width=True)
+        if "Property_For" in df_filtered.columns:
+            import json
+            
+            # Prepare data for Highcharts
+            sr_counts = df_filtered["Property_For"].value_counts()
+            data_for_chart = []
+            
+            # Define colors (Material Design Palette)
+            # Updated keys to match actual data values: "For Sale", "For Rent"
+            colors_map = {
+                "For Sale": "#4CAF50",      # Green
+                "For Rent": "#2196F3",      # Blue
+                "For Sale/Rent": "#FFC107", # Amber/Gold
+                "Sale": "#4CAF50",          # Fallback
+                "Rent": "#2196F3",          # Fallback
+                "Other": "#FFC107"          # Amber/Gold
+            }
+            
+            for label, value in sr_counts.items():
+                # robust color mapping
+                color = colors_map.get(label, "#A0A0A0")
+                if color == "#A0A0A0":
+                    # Try partial match if exact match fails
+                    if "Sale" in str(label): color = "#4CAF50"
+                    elif "Rent" in str(label): color = "#2196F3"
+                
+                data_for_chart.append({
+                    "name": label, 
+                    "y": int(value), 
+                    "color": color
+                })
+                
+            # Convert to JSON for safe injection into JS
+            chart_data_json = json.dumps(data_for_chart)
+                
+            # Highcharts 3D Donut HTML
+            html_code = f"""
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <script src="https://code.highcharts.com/highcharts.js"></script>
+                <script src="https://code.highcharts.com/highcharts-3d.js"></script>
+                <style>
+                    body {{ margin: 0; background-color: transparent; }}
+                    #container {{ height: 350px; margin: 0 auto; }}
+                </style>
+            </head>
+            <body>
+                <div id="container"></div>
+                <script>
+                    Highcharts.chart('container', {{
+                        chart: {{
+                            type: 'pie',
+                            options3d: {{
+                                enabled: true,
+                                alpha: 45
+                            }},
+                            backgroundColor: 'transparent'
+                        }},
+                        title: {{
+                            text: null
+                        }},
+                        credits: {{
+                            enabled: false
+                        }},
+                        plotOptions: {{
+                            pie: {{
+                                innerSize: 100,
+                                depth: 60,
+                                allowPointSelect: true,
+                                cursor: 'pointer',
+                                dataLabels: {{
+                                    enabled: true,
+                                    format: '<b>{{point.name}}</b><br>{{point.percentage:.1f}} %',
+                                    distance: 15,
+                                    style: {{
+                                        fontSize: '12px',
+                                        fontFamily: 'sans-serif',
+                                        color: '#FFFFFF',
+                                        textOutline: 'none'
+                                    }}
+                                }},
+                                showInLegend: true
+                            }}
+                        }},
+                        legend: {{
+                            align: 'center',
+                            verticalAlign: 'bottom',
+                            layout: 'horizontal',
+                            itemStyle: {{
+                                fontSize: '12px',
+                                fontWeight: 'normal',
+                                color: '#FFFFFF'
+                            }}
+                        }},
+                        series: [{{
+                            name: 'Listings',
+                            data: {chart_data_json}
+                        }}]
+                    }});
+                </script>
+            </body>
+            </html>
+            """
+            
+            # Render the HTML component
+            components.html(html_code, height=360)
+            
+        else:
+            st.info("Data unavailable")
 
     # --------------------- ROW 4: FURNISHING (Avg SqFt Removed) ---------------------
     st.subheader("🛋 Furnishing Trends")
@@ -298,10 +440,20 @@ def render_dashboard():
     # Calculate counts per locality and furnishing type
     furn_counts = df_furn.groupby(["Locality", "Furnished_type"]).size().reset_index(name="Count")
 
+    # Define custom colors for furnishing types (sophisticated cyan/turquoise palette)
+    furnishing_colors = {
+        "Furnished": "#26C6DA",        # Cyan (bright, modern)
+        "Fully Furnished": "#00838F",  # Dark Teal (premium/max - darker)
+        "Semi-Furnished": "#80DEEA",   # Light Cyan (softer option)
+        "Semi Furnished": "#80DEEA",   # Fallback for different naming
+        "Unfurnished": "#90A4AE"       # Blue-gray for unfurnished
+    }
+
     fig_furn = px.bar(furn_counts, x="Locality", y="Count", color="Furnished_type",
                     title="Furnishing Status Distribution (Top 20 Localities)",
                     barmode="stack", # Stacked bar
-                    category_orders={"Furnished_type": ["Unfurnished", "Semi-Furnished", "Furnished"]})
+                    color_discrete_map=furnishing_colors,
+                    category_orders={"Furnished_type": ["Unfurnished", "Semi-Furnished", "Furnished", "Fully Furnished"]})
     st.plotly_chart(fig_furn, use_container_width=True)
 
     # --------------------- ROW 5: BROKER DETECTION ---------------------
