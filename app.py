@@ -25,6 +25,14 @@ if "logged_in" not in st.session_state: st.session_state.logged_in = False
 
 # LOGIN PAGE
 if not st.session_state.logged_in:
+
+    # Hide sidebar on login
+    st.markdown("""
+        <style>
+            [data-testid="stSidebar"] { display: none; }
+        </style>
+        """, unsafe_allow_html=True)
+    
     st.image("http://103.240.34.122:8088/images/logo.svg", width=350)
     st.title("🔐 Login to EasyProps Extractor")
     with st.form("login_form"):
@@ -35,6 +43,17 @@ if not st.session_state.logged_in:
                 st.rerun()
             else:
                 st.error("Invalid credentials")
+    st.stop()
+
+# AFTER LOGIN
+import analysis_module as Analysis
+
+# st.sidebar.title("Navigation")
+
+page = st.sidebar.radio("Go to", ["Scrapper", "Dashboard"])
+
+if page == "Dashboard":
+    Analysis.render_dashboard()
     st.stop()
 
 
