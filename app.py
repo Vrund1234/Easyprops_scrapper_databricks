@@ -50,9 +50,9 @@ import analysis_module as Analysis
 
 # st.sidebar.title("Navigation")
 
-page = st.sidebar.radio("Go to", ["Scrapper", "Dashboard"])
+page = st.sidebar.radio("Go to", ["Scrapper", "Analysis"])
 
-if page == "Dashboard":
+if page == "Analysis":
     Analysis.render_dashboard()
     st.stop()
 
