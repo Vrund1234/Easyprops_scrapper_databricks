@@ -228,6 +228,12 @@ def update_newspaper_meta_data(df: pd.DataFrame):
 def transform_data(df_raw: pd.DataFrame) -> pd.DataFrame:
     if df_raw.empty: return df_raw
     df = df_raw.copy()
+    
+    # 🚀 FIX: remove img_path so it does NOT go to transformed_data
+    if 'img_path' in df.columns:
+        df = df.drop(columns=['img_path'])
+
+        
     placeholder_values = {"", "---", "--", "n/a", "na", "null", "none"}
     check_cols = [col for col in df.columns if col not in {'Author_Name', 'Newspaper_Date'}]
     df_clean = df[~df.apply(lambda row: all(str(row[col]).strip().lower() in placeholder_values for col in check_cols),

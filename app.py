@@ -244,7 +244,7 @@ else:
                     if source['author'] == "Times of India": command.extend(
                         ["--date", source['date'].strftime('%Y-%m-%d')])
                     try:
-                        result = subprocess.run(command, capture_output=True, text=True, check=True, timeout=180)
+                        result = subprocess.run(command, capture_output=True, text=True, check=True, timeout=600)
                         img_path = result.stdout.strip().splitlines()[-1]  # last line from stdout
                         img_path = os.path.abspath(img_path)  # normalize absolute path
                         if img_path and os.path.exists(img_path):
