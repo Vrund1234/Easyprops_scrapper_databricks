@@ -34,7 +34,7 @@ def crop_epaper_content(image_path):
 def capture_screenshot(url: str, page_number: int) -> Optional[str]:
     with sync_playwright() as p:
         try:
-            browser = p.chromium.launch(headless=True)
+            browser = p.chromium.launch(headless=False)
             context = browser.new_context(
                 viewport={"width": 1920, "height": 1080},
                 device_scale_factor=2.0
