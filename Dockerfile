@@ -51,9 +51,9 @@ RUN apt-get update && apt-get install -y \
     msodbcsql18 \
     --no-install-recommends && \
     \
-    # --- Clean up to reduce final image size ---
-    apt-get clean && \
-    rm -rf /var/lib/apt/lists/*
+    # # --- Clean up to reduce final image size ---
+    # apt-get clean && \
+    # rm -rf /var/lib/apt/lists/*
 
 
 # Copy the requirements file into the container
@@ -67,6 +67,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 RUN pip install playwright && \
     python -m playwright install --with-deps
 
+
+# Cleanup
+RUN apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
 
 # Copy the rest of your application's code into the container
 COPY . .
