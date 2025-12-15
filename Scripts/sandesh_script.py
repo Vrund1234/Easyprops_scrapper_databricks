@@ -1,123 +1,183 @@
-from playwright.sync_api import sync_playwright, Error
-from PIL import Image
 import os
-from datetime import datetime
-import argparse
 import sys
+import requests
+import logging
+from datetime import datetime
+from playwright.sync_api import sync_playwright
+from PIL import Image
+import argparse
 from typing import Optional
 
+# -------------------------------------------------------------
+# Logging Setup
+# -------------------------------------------------------------
+sys.stdout.reconfigure(line_buffering=True)
+sys.stderr.reconfigure(line_buffering=True)
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(message)s",
+    handlers=[logging.StreamHandler(sys.stdout)],
+    force=True
+)
+
+logger = logging.getLogger()
+
+# -------------------------------------------------------------
+# PAID PROXY (Only this IP will be exposed)
+# -------------------------------------------------------------
+USERNAME = "Easyprops2025-zone-resi"
+PASSWORD = "Easyprops2025"
+HOST = "9cae4fbf6e906075.ika.na.pyproxy.io"
+PORT = "16666"
+
+PROXY_SERVER = f"http://{HOST}:{PORT}"
+PROXY_AUTH = (USERNAME, PASSWORD)
+
+PROXY_URL = f"http://{USERNAME}:{PASSWORD}@{HOST}:{PORT}"
+
+PROXIES = {
+    "http": PROXY_URL,
+    "https": PROXY_URL,
+}
+
+# -------------------------------------------------------------
+# Crop
+# -------------------------------------------------------------
 def crop_epaper_content(image_path):
+    logger.info(f"Cropping image: {image_path}")
+
     try:
         with Image.open(image_path) as img:
             width, height = img.size
-            top_crop = int(height * 0.05)
-            bottom_crop = int(height * 0.95)
-            left_crop = int(width * 0.06)
-            right_crop = int(width * 0.94)
-            crop_box = (left_crop, top_crop, right_crop, bottom_crop)
+
+            crop_box = (
+                int(width * 0.06),
+                int(height * 0.05),
+                int(width * 0.94),
+                int(height * 0.95)
+            )
+
             cropped_img = img.crop(crop_box)
-            
-            base_name, extension = os.path.splitext(image_path)
+
+            base_name, ext = os.path.splitext(os.path.basename(image_path))
             output_dir = "scraped_images"
             os.makedirs(output_dir, exist_ok=True)
-            cropped_path = os.path.join(output_dir, f"{os.path.basename(base_name)}_cropped{extension}")
-            
+            cropped_path = os.path.join(output_dir, f"{base_name}_cropped{ext}")
+
             cropped_img.save(cropped_path)
-            
-            if os.path.exists(image_path):
-                os.remove(image_path)
+
+            os.remove(image_path)
             return cropped_path
+
     except Exception as e:
-        print(f"Error in crop_epaper_content: {e}", file=sys.stderr)
+        logger.error(f"Cropping error: {e}")
         return None
 
+# -------------------------------------------------------------
+# Main Capture (Fully Proxy Protected)
+# -------------------------------------------------------------
 def capture_screenshot(url: str, page_number: int) -> Optional[str]:
-    with sync_playwright() as p:
-        try:
-            browser = p.chromium.launch(headless=True)
+
+    logger.info("Testing outbound IP via paid proxy...")
+    try:
+        test = requests.get("https://api.ipify.org?format=json", proxies=PROXIES, timeout=20)
+        logger.info(f"Proxy Outbound IP: {test.text}")
+    except Exception as e:
+        logger.error(f"Proxy test failed: {e}")
+
+    logger.info("Starting screenshot capture using PAID PROXY...")
+
+    try:
+        with sync_playwright() as p:
+
+            # 🔥 Full browser proxy (your server IP never touches the site)
+            browser = p.chromium.launch(
+                headless=True,
+                proxy={
+                    "server": PROXY_SERVER,
+                    "username": USERNAME,
+                    "password": PASSWORD
+                }
+            )
+
             context = browser.new_context(
                 viewport={"width": 1920, "height": 1080},
-                device_scale_factor=2.0
+                user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36",
             )
             page = context.new_page()
 
-            page.goto(url, timeout=60000)
+            logger.info(f"Navigating to: {url}")
+            page.goto(url, wait_until="domcontentloaded", timeout=60000)
+
             page.wait_for_selector("img.epaper-news-img", timeout=25000)
+            page.set_default_timeout(90000)
+            page.wait_for_selector("img.epaper-news-img", state="attached")
+            page.evaluate("window.scrollBy(0, 1000)")
+            page.wait_for_timeout(1000)
 
             images = page.locator("img.epaper-news-img").all()
+
+
             if len(images) < page_number:
+                logger.error("Requested page number does not exist.")
+                browser.close()
                 return None
-
-            # total_pages = len(images)
-            # print(f"📰 Found {total_pages} pages in Sandesh e-paper.")
-
-            # if total_pages == 0:
-            #     raise ValueError("No e-paper images found on the page!")
-
-            # if page_number > total_pages:
-            #     print(f"⚠️ Requested page {page_number} exceeds total pages ({total_pages}). Defaulting to last page.")
-            #     page_number = total_pages
-
-
 
             images[page_number - 1].click()
-            page.wait_for_timeout(3000)
+            page.wait_for_timeout(2000)
 
-            zoom_button = page.locator("a.new_zoom")
-            if zoom_button.count() > 0:
-                zoom_button.click()
+            zoom = page.locator("a.new_zoom")
+            if zoom.count() > 0:
+                zoom.click()
                 page.wait_for_timeout(2000)
 
-            # ✅ Extract high-quality image src
-            page.wait_for_selector("img.epaper-zoom-modal-page", timeout=10000)
-            high_quality_img = page.locator("img.epaper-zoom-modal-page")
-            if high_quality_img.count() == 0:
-                return None
-            
-            src = high_quality_img.get_attribute("src")
-            if not src:
-                return None
+            page.wait_for_selector("img.epaper-zoom-modal-page", timeout=30000)
 
-            # ✅ Download the image
+            src = page.locator("img.epaper-zoom-modal-page").get_attribute("src")
+            logger.info(f"Image URL: {src}")
+
+            # ---------------------------------------------------------
+            # DOWNLOAD IMAGE via PROXY (server IP stays hidden)
+            # ---------------------------------------------------------
             temp_dir = "temp_screenshots"
             os.makedirs(temp_dir, exist_ok=True)
-            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-            file_name = f"sandesh_page_{page_number}_{timestamp}.jpg"
-            file_path = os.path.join(temp_dir, file_name)
 
-            import requests
-            headers = {
-                "User-Agent": "Mozilla/5.0"
-            }
-            response = requests.get(src, headers=headers, stream=True)
-            if response.status_code == 200:
-                with open(file_path, "wb") as f:
-                    for chunk in response.iter_content(1024):
-                        f.write(chunk)
-            else:
-                return None
+            filename = f"sandesh_{page_number}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.jpg"
+            file_path = os.path.join(temp_dir, filename)
+
+            img_resp = requests.get(
+                src,
+                headers={"User-Agent": "Mozilla/5.0"},
+                proxies=PROXIES,
+                timeout=40
+            )
+
+            with open(file_path, "wb") as f:
+                f.write(img_resp.content)
 
             browser.close()
-            
-            # ✅ Crop and return
             return crop_epaper_content(file_path)
 
-        except (Error, Exception) as e:
-            import sys
-            print(f"Playwright Error: {e}", file=sys.stderr)
-            return None
+    except Exception as e:
+        logger.error(f"Scraping error: {e}")
+        return None
 
-
+# -------------------------------------------------------------
+# MAIN
+# -------------------------------------------------------------
 def main():
-    parser = argparse.ArgumentParser(description="Scrape a page from Sandesh e-paper.")
-    parser.add_argument("--url", required=True, help="The full URL of the e-paper.")
-    parser.add_argument("--page", required=True, type=int, help="The page number to scrape.")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--url", required=True)
+    parser.add_argument("--page", required=True, type=int)
     args = parser.parse_args()
-    
-    final_image_path = capture_screenshot(args.url, args.page)
-    
-    if final_image_path:
-        print(final_image_path)
+
+    result = capture_screenshot(args.url, args.page)
+
+    if result:
+        print(f"RESULT:{result}", flush=True)
+    else:
+        print("RESULT:", flush=True)
 
 if __name__ == "__main__":
     main()
