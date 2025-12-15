@@ -172,37 +172,15 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
             filename = f"sandesh_{page_number}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.jpg"
             file_path = os.path.join(temp_dir, filename)
 
-            # img_resp = requests.get(
-            #     src,
-            #     headers={"User-Agent": "Mozilla/5.0"},
-            #     proxies=PROXIES,
-            #     timeout=40
-            # )
-
-            image_bytes = page.evaluate("""
-            async (url) => {
-                const res = await fetch(url);
-                if (!res.ok) {
-                    throw new Error(`Image fetch failed: ${res.status}`);
-                }
-
-                const contentType = res.headers.get("content-type") || "";
-                if (!contentType.includes("image")) {
-                    throw new Error("Response is not an image");
-                }
-
-                const buf = await res.arrayBuffer();
-                return Array.from(new Uint8Array(buf));
-            }
-            """, src)
+            img_resp = requests.get(
+                src,
+                headers={"User-Agent": "Mozilla/5.0"},
+                proxies=PROXIES,
+                timeout=40
+            )
 
             with open(file_path, "wb") as f:
-                f.write(bytes(image_bytes))
-
-
-
-            # with open(file_path, "wb") as f:
-            #     f.write(img_resp.content)
+                f.write(img_resp.content)
 
             browser.close()
             return crop_epaper_content(file_path)
