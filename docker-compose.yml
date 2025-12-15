@@ -4,29 +4,16 @@ services:
   ad-extractor-app:
     build: .
     container_name: ad-extractor-app
-
     ports:
       - "3501:3501"
       - "3901:5901"
-
     env_file:
       - .env
-
-    environment:
-      # 🔐 Force proxy for ALL traffic
-      HTTP_PROXY: http://${PROXY_USERNAME}:${PROXY_PASSWORD}@${PROXY_HOST}:${PROXY_PORT}
-      HTTPS_PROXY: http://${PROXY_USERNAME}:${PROXY_PASSWORD}@${PROXY_HOST}:${PROXY_PORT}
-
-      # 🚫 Disable proxy bypass
-      NO_PROXY: ""
-      no_proxy: ""
-
-      # 🌍 Force IPv4 (prevents proxy bypass)
-      NODE_OPTIONS: --dns-result-order=ipv4first
-
     volumes:
       - ./scraped_images:/app/scraped_images
       - ./output_ads:/app/output_ads
       - ./temp_screenshots:/app/temp_screenshots
-
     restart: unless-stopped
+
+volumes:
+  chrome_profile:
