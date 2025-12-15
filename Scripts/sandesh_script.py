@@ -112,12 +112,33 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
             )
             page = context.new_page()
 
+            # 🔍 Attach page-level debug listeners (VERY IMPORTANT)
+            page.on("console", lambda msg: logger.info(f"PAGE LOG: {msg.type}: {msg.text}"))
+            page.on("pageerror", lambda err: logger.error(f"PAGE ERROR: {err}"))
+            page.on("requestfailed", lambda req: logger.error(f"REQUEST FAILED: {req.url}"))
+
+
             logger.info(f"Navigating to: {url}")
             page.goto(url, wait_until="domcontentloaded", timeout=60000)
 
-            page.wait_for_selector("img.epaper-news-img", timeout=25000)
-            page.set_default_timeout(90000)
-            page.wait_for_selector("img.epaper-news-img", state="attached")
+            # page.wait_for_selector("img.epaper-news-img", timeout=25000)
+            # page.set_default_timeout(90000)
+            # page.wait_for_selector("img.epaper-news-img", state="attached")
+
+            try:
+                page.wait_for_selector("img.epaper-news-img", timeout=25000)
+                page.set_default_timeout(90000)
+                page.wait_for_selector("img.epaper-news-img", state="attached")
+            except Exception as e:
+                logger.error("❌ Failed to find epaper image selector")
+
+                debug_path = "temp_screenshots/server_debug_selector.png"
+                page.screenshot(path=debug_path, full_page=True)
+                logger.error(f"📸 Screenshot saved at: {debug_path}")
+
+                browser.close()
+                return None
+
             page.evaluate("window.scrollBy(0, 1000)")
             page.wait_for_timeout(1000)
 
