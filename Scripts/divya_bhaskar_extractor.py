@@ -1,27 +1,76 @@
-# C:\Users\Devstree\Desktop\scraping-ads\Scripts\divya_bhaskar_extractor.py
-
 import os
 import time
 import base64
 import argparse
 import sys
+import logging
 from datetime import datetime
+from typing import Optional
+import requests
+
+from dotenv import load_dotenv
+
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 
+# -------------------------------------------------------------
+# Load ENV variables
+# -------------------------------------------------------------
+logger = logging.getLogger("bootstrap")
 
+load_dotenv()
+logger.info("Loading environment variables...")
+
+PROXY_USERNAME = os.getenv("PROXY_USERNAME")
+PROXY_PASSWORD = os.getenv("PROXY_PASSWORD")
+PROXY_HOST = os.getenv("PROXY_HOST")
+PROXY_PORT = os.getenv("PROXY_PORT")
+
+missing = [k for k in ["PROXY_USERNAME", "PROXY_PASSWORD", "PROXY_HOST", "PROXY_PORT"] if not os.getenv(k)]
+if missing:
+    raise RuntimeError(f"Missing environment variables: {', '.join(missing)}")
+
+# -------------------------------------------------------------
+# Logging Setup
+# -------------------------------------------------------------
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+    handlers=[logging.StreamHandler(sys.stdout)],
+    force=True
+)
+
+logger = logging.getLogger("scraper")
+
+# -------------------------------------------------------------
+# PROXY SETTINGS
+# -------------------------------------------------------------
+logger.info("Configuring proxy settings...")
+
+PROXY_URL = f"http://{PROXY_USERNAME}:{PROXY_PASSWORD}@{PROXY_HOST}:{PROXY_PORT}"
+
+PROXIES = {
+    "http": PROXY_URL,
+    "https": PROXY_URL,
+}
+
+logger.info(f"Proxy host: {PROXY_HOST}")
+logger.info("Proxy authentication loaded successfully.")
+
+# -------------------------------------------------------------
+# Selenium WebDriver (FULL PROXY)
+# -------------------------------------------------------------
 def create_driver(is_headless=True):
-    """
-    Creates a Selenium WebDriver.
-    Set is_headless=False to run visibly inside a VNC session for debugging.
-    """
-    # This is needed to run visibly in VNC; it does no harm in headless mode.
-    os.environ['DISPLAY'] = ':1'
+    logger.info("Initializing Chrome WebDriver...")
+    logger.info(f"Headless mode: {is_headless}")
+
+    os.environ["DISPLAY"] = ":1"
 
     chrome_options = Options()
+    chrome_options.add_argument(f"--proxy-server=http://{PROXY_HOST}:{PROXY_PORT}")
     chrome_options.add_argument("user-data-dir=/app/DivyaBaskarChromeProfile")
     chrome_options.add_argument("--no-sandbox")
     chrome_options.add_argument("--disable-dev-shm-usage")
@@ -29,109 +78,165 @@ def create_driver(is_headless=True):
     chrome_options.add_argument("--disable-extensions")
 
     if is_headless:
-        chrome_options.add_argument("--headless")
+        chrome_options.add_argument("--headless=new")
         chrome_options.add_argument("--disable-gpu")
         chrome_options.add_argument("--window-size=1920,1080")
-    else:
-        # Options for visible VNC debugging
-        chrome_options.add_argument("--window-size=1280,800")
 
-    return webdriver.Chrome(options=chrome_options)
-
-
-def extract_and_save_image(driver) -> str | None:
-    """Finds the e-paper image, handles cookie banners, extracts blob data, and saves it."""
-    print("Looking for the e-paper image container...", flush=True)
     try:
-        wait = WebDriverWait(driver, 20)
+        logger.info("Starting Chrome driver...")
+        driver = webdriver.Chrome(options=chrome_options)
 
-        # Attempt to find and click a cookie consent button
-        try:
-            print("Checking for cookie banner...", flush=True)
-            # A generic selector for "accept all" buttons.
-            cookie_button_selector = "button[id*='accept']"
-            cookie_button = wait.until(EC.element_to_be_clickable((By.CSS_SELECTOR, cookie_button_selector)))
-            cookie_button.click()
-            print("Clicked cookie consent button.", flush=True)
-            time.sleep(2)  # Wait for the banner to disappear
-        except Exception:
-            print("No cookie banner found, or it was already accepted.", flush=True)
+        logger.info("Enabling Chrome DevTools Protocol...")
+        driver.execute_cdp_cmd("Network.enable", {})
 
-        # Now, wait for the main image to appear
-        image_selector = "div.DetailPage_component_transformer__2POP4 img"
+        logger.info("Injecting Proxy-Authorization header...")
+        auth_header = base64.b64encode(
+            f"{PROXY_USERNAME}:{PROXY_PASSWORD}".encode()
+        ).decode()
+
+        driver.execute_cdp_cmd(
+            "Network.setExtraHTTPHeaders",
+            {"headers": {"Proxy-Authorization": f"Basic {auth_header}"}}
+        )
+
+        logger.info("Chrome driver launched successfully with proxy.")
+        return driver
+
+    except Exception as e:
+        logger.exception("Failed to initialize Chrome driver.")
+        return None
+
+# -------------------------------------------------------------
+# Extract Blob URL and Download via Proxy
+# -------------------------------------------------------------
+def extract_and_download_image(driver) -> Optional[str]:
+    logger.info("Starting image extraction process...")
+
+    try:
         wait = WebDriverWait(driver, 30)
+
+        # Cookie banner
+        logger.info("Checking for cookie consent popup...")
+        try:
+            cookie_btn = wait.until(
+                EC.element_to_be_clickable((By.CSS_SELECTOR, "button[id*='accept']"))
+            )
+            cookie_btn.click()
+            logger.info("Cookie popup accepted.")
+            time.sleep(1.5)
+        except Exception:
+            logger.info("No cookie popup detected.")
+
+        image_selector = "div.DetailPage_component_transformer__2POP4 img"
+        logger.info("Waiting for image element to load...")
         wait.until(EC.presence_of_element_located((By.CSS_SELECTOR, image_selector)))
 
-        print("Image found. Executing script to extract blob data...", flush=True)
-        driver.set_script_timeout(30)
-        js_script = """
-            const resolve = arguments[arguments.length - 1];
-            const imgElement = document.querySelector('div.DetailPage_component_transformer__2POP4 img');
-            if (!imgElement || !imgElement.src.startsWith('blob:')) return resolve(null);
-            fetch(imgElement.src)
-                .then(response => response.blob())
-                .then(blob => {
-                    const reader = new FileReader();
-                    reader.onloadend = () => resolve(reader.result);
-                    reader.readAsDataURL(blob);
-                })
-                .catch(error => resolve(null));
-        """
-        base64_data_url = driver.execute_async_script(js_script)
+        logger.info("Image element detected. Extracting image URL...")
 
-        if base64_data_url and base64_data_url.startswith('data:image/'):
-            print("Blob data received, saving image...", flush=True)
-            img_data = base64.b64decode(base64_data_url.split(',')[1])
-            path = os.path.join("scraped_images", f"divyabhaskar_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png")
-            with open(path, 'wb') as f:
-                f.write(img_data)
-            print(f"Image successfully saved to: {path}", flush=True)
-            return path
-        else:
-            print("Script executed but did not return valid image data.", file=sys.stderr, flush=True)
+        driver.set_script_timeout(30)
+        image_url = driver.execute_async_script(
+            """
+            const resolve = arguments[arguments.length - 1];
+            const img = document.querySelector('div.DetailPage_component_transformer__2POP4 img');
+            resolve(img ? img.src : null);
+            """
+        )
+
+        logger.info(f"Image URL extracted: {image_url}")
+
+        if not image_url:
+            logger.error("Image URL extraction failed.")
             return None
+
+        # Blob handling
+        if image_url.startswith("blob:"):
+            logger.info("Blob image detected. Converting to Base64...")
+
+            base64_data = driver.execute_async_script(
+                """
+                const resolve = arguments[arguments.length - 1];
+                fetch(document.querySelector('div.DetailPage_component_transformer__2POP4 img').src)
+                    .then(r => r.blob())
+                    .then(b => {
+                        const reader = new FileReader();
+                        reader.onloadend = () => resolve(reader.result);
+                        reader.readAsDataURL(b);
+                    })
+                    .catch(() => resolve(null));
+                """
+            )
+
+            if not base64_data:
+                logger.error("Blob conversion failed.")
+                return None
+
+            img_data = base64.b64decode(base64_data.split(",")[1])
+            logger.info("Blob image successfully decoded.")
+
+        else:
+            logger.info("Direct image URL detected. Downloading via proxy...")
+
+            resp = requests.get(
+                image_url,
+                proxies=PROXIES,
+                headers={"User-Agent": "Mozilla/5.0"},
+                timeout=30
+            )
+
+            logger.info(f"Image download HTTP status: {resp.status_code}")
+
+            if resp.status_code != 200:
+                logger.error("Proxy image download failed.")
+                return None
+
+            img_data = resp.content
+            logger.info("Image downloaded successfully.")
+
+        os.makedirs("scraped_images", exist_ok=True)
+        path = f"scraped_images/divyabhaskar_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png"
+
+        with open(path, "wb") as f:
+            f.write(img_data)
+
+        logger.info(f"Image saved successfully: {path}")
+        return path
+
     except Exception as e:
-        print(f"Error while trying to extract image: {e}", file=sys.stderr, flush=True)
+        logger.exception("Unexpected error during image extraction.")
         return None
 
+# -------------------------------------------------------------
+# MAIN
+# -------------------------------------------------------------
+def main_scraper(url: str, headless: bool) -> Optional[str]:
+    logger.info("Starting scraper...")
+    logger.info(f"Target URL: {url}")
 
-def main_scraper(url: str, headless: bool) -> str | None:
-    """Main function to navigate, extract the image, or take a fallback screenshot."""
-    driver = None
+    driver = create_driver(is_headless=headless)
+    if not driver:
+        logger.error("WebDriver creation failed.")
+        return None
+
     try:
-        output_dir = "scraped_images"
-        os.makedirs(output_dir, exist_ok=True)
-
-        driver = create_driver(is_headless=headless)
-        print(f"Navigating to URL: {url}", flush=True)
+        logger.info("Navigating to target URL...")
         driver.get(url)
 
-        extracted_path = extract_and_save_image(driver)
+        logger.info("Page loaded. Beginning extraction...")
+        return extract_and_download_image(driver)
 
-        if not extracted_path:
-            print("Targeted extraction failed, taking fallback screenshot.", file=sys.stderr, flush=True)
-            path = os.path.join(output_dir, f"divyabhaskar_fallback_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png")
-            driver.save_screenshot(path)
-            return path
-
-        return extracted_path
-    except Exception as e:
-        print(f"A critical error occurred in the main scraper function: {e}", file=sys.stderr, flush=True)
-        return None
     finally:
-        if driver:
-            driver.quit()
-            print("Driver has been closed.", flush=True)
+        logger.info("Closing browser...")
+        driver.quit()
+        logger.info("Browser closed.")
 
-
+# -------------------------------------------------------------
+# CLI
+# -------------------------------------------------------------
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--url", required=True)
-    parser.add_argument("--no-headless", action="store_true", help="Run browser visibly for debugging")
+    parser.add_argument("--no-headless", action="store_true")
     args = parser.parse_args()
 
-    image_path = main_scraper(args.url, headless=False)
-
-    if image_path:
-        abs_path = os.path.abspath(image_path)
-        print(abs_path, flush=True)   # Always print absolute path
+    result = main_scraper(args.url, headless=not args.no_headless)
+    print(os.path.abspath(result) if result else "", flush=True)
