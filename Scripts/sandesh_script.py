@@ -73,7 +73,9 @@ def crop_epaper_content(image_path):
             cropped_img.save(cropped_path)
 
             os.remove(image_path)
-            return cropped_path
+            # return cropped_path
+            return os.path.abspath(cropped_path)
+
 
     except Exception as e:
         logger.error(f"Cropping error: {e}")
