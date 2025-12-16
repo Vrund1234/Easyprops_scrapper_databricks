@@ -136,7 +136,14 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
                 browser.close()
                 return None
 
-            images[page_number - 1].click()
+            # images[page_number - 1].click()
+            target = images[page_number - 1]
+
+            target.scroll_into_view_if_needed()
+            page.wait_for_timeout(500)
+
+            target.click(force=True)
+
             logger.info(f"Clicked page {page_number}")
 
             page.wait_for_timeout(3000)
