@@ -244,15 +244,52 @@ else:
                     if source['author'] == "Times of India": command.extend(
                         ["--date", source['date'].strftime('%Y-%m-%d')])
                     try:
-                        result = subprocess.run(command, capture_output=True, text=True, check=True, timeout=600)
-                        img_path = result.stdout.strip().splitlines()[-1]  # last line from stdout
-                        img_path = os.path.abspath(img_path)  # normalize absolute path
-                        if img_path and os.path.exists(img_path):
+                        proc = subprocess.Popen(
+                            command,
+                            stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE,   # ✅ capture stderr
+                            text=True,
+                            bufsize=1
+                        )
+
+                        img_path = None
+                        stderr_lines = []
+
+                        # Read stdout line-by-line
+                        for line in proc.stdout:
+                            line = line.strip()
+                            if not line:
+                                continue
+
+                            # Debug print
+                            print(line)
+
+                            if line.startswith("RESULT:"):
+                                img_path = line.replace("RESULT:", "").strip()
+
+                            elif line.lower().endswith((".png", ".jpg", ".jpeg")):
+                                img_path = line
+
+                        # Read stderr AFTER process ends
+                        stderr_output = proc.stderr.read().strip()
+                        proc.wait()
+
+                        # ---- DECISION LOGIC ----
+                        if proc.returncode != 0:
+                            if stderr_output:
+                                source['error_message'] = f"Scraper failed:\n{stderr_output}"
+                            else:
+                                source['error_message'] = "Scraper failed with no error output."
+                        elif img_path and os.path.exists(img_path):
                             source['image_to_process'] = source['preview_image'] = img_path
                         else:
-                            error_details = f"Scraper ran but returned invalid path or no output.\n\n--- STDERR ---\n{result.stderr}"
-                            print(error_details, file=sys.stderr)
-                            source['error_message'] = error_details
+                            source['error_message'] = "Scraper finished but did not return a valid image."
+
+
+
+                    except Exception as e:
+                        source['error_message'] = f"Unexpected error: {e}"
+
 
                     except subprocess.CalledProcessError as e:
                         # This specifically catches errors where the script fails (non-zero exit code)
