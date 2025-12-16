@@ -102,11 +102,11 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
 
             browser = p.chromium.launch(
                 headless=True,
-                proxy={
-                    "server": f"http://{HOST}:{PORT}",
-                    "username": USERNAME,
-                    "password": PASSWORD
-                }
+                # proxy={
+                #     "server": f"http://{HOST}:{PORT}",
+                #     "username": USERNAME,
+                #     "password": PASSWORD
+                # }
                 # ❌ DO NOT use proxy for Playwright for Sandesh
             )
 
@@ -125,6 +125,10 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
                 timeout=90000
             )
 
+            # page.goto(url, timeout=120000)
+            # page.wait_for_load_state("networkidle", timeout=60000)
+
+
 
 
             page.wait_for_selector("img.epaper-news-img", timeout=25000)
@@ -137,12 +141,31 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
                 return None
 
             # images[page_number - 1].click()
-            target = images[page_number - 1]
+            # target = images[page_number - 1]
 
-            target.scroll_into_view_if_needed()
-            page.wait_for_timeout(500)
+            # target.scroll_into_view_if_needed()
+            # page.wait_for_timeout(500)
 
-            target.click(force=True)
+            # target.click(force=True)
+
+            index = page_number - 1
+
+            # Scroll the thumbnail container, not the image
+            page.evaluate(
+                """(idx) => {
+                    const imgs = document.querySelectorAll("img.epaper-news-img");
+                    if (imgs[idx]) {
+                        imgs[idx].scrollIntoView({behavior: "instant", block: "center"});
+                    }
+                }""",
+                index
+            )
+
+            page.wait_for_timeout(800)
+
+            # images.nth(index).click(force=True)
+            images[index].click(force=True)
+
 
             logger.info(f"Clicked page {page_number}")
 
