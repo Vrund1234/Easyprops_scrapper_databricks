@@ -7,7 +7,10 @@ from playwright.sync_api import sync_playwright
 from PIL import Image
 import argparse
 from typing import Optional
+from dotenv import load_dotenv
+import os
 
+load_dotenv() 
 # -------------------------------------------------------------
 # Logging Setup
 # -------------------------------------------------------------
@@ -26,10 +29,10 @@ logger = logging.getLogger()
 # -------------------------------------------------------------
 # PAID PROXY SETTINGS (PUT REAL CREDENTIALS HERE)
 # -------------------------------------------------------------
-USERNAME = "Easyprops2025-zone-resi"
-PASSWORD = "Easyprops2025"
-HOST = "9cae4fbf6e906075.ika.na.pyproxy.io"
-PORT = "16666"
+USERNAME = os.getenv("PROXY_USERNAME")
+PASSWORD = os.getenv("PROXY_PASSWORD")
+HOST = os.getenv("PROXY_HOST")
+PORT = os.getenv("PROXY_PORT")
 
 PROXY_URL = f"http://{USERNAME}:{PASSWORD}@{HOST}:{PORT}"
 
