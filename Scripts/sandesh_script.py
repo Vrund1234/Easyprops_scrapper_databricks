@@ -72,7 +72,12 @@ def crop_epaper_content(image_path):
             logger.info(f"Deleted original temp file: {image_path}")
 
             # return cropped_path
-            return os.path.abspath(cropped_path)
+            # return os.path.abspath(cropped_path)
+            if os.path.exists(cropped_path):
+                return os.path.abspath(cropped_path)
+            else:
+                return None
+
 
     except Exception as e:
         logger.error(f"Cropping error: {e}")
@@ -202,7 +207,8 @@ def main():
         print(f"RESULT:{result}", flush=True)
     else:
         logger.error("Scraping failed.")
-        print("RESULT:", flush=True)
+        sys.exit(1)   # ❗ very important
+
 
 if __name__ == "__main__":
     main()
