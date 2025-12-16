@@ -8,19 +8,9 @@ from PIL import Image
 import argparse
 from typing import Optional
 from dotenv import load_dotenv
+import os
 
-# -------------------------------------------------------------
-# ENV + BASE PATH (USE EXISTING MOUNTS)
-# -------------------------------------------------------------
-load_dotenv()
-
-BASE_DIR = "/app"
-TEMP_DIR = os.path.join(BASE_DIR, "temp_screenshots")
-FINAL_DIR = os.path.join(BASE_DIR, "scraped_images")
-
-os.makedirs(TEMP_DIR, exist_ok=True)
-os.makedirs(FINAL_DIR, exist_ok=True)
-
+load_dotenv() 
 # -------------------------------------------------------------
 # Logging Setup
 # -------------------------------------------------------------
@@ -34,10 +24,10 @@ logging.basicConfig(
     force=True
 )
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger()
 
 # -------------------------------------------------------------
-# PAID PROXY SETTINGS
+# PAID PROXY SETTINGS (PUT REAL CREDENTIALS HERE)
 # -------------------------------------------------------------
 USERNAME = os.getenv("PROXY_USERNAME")
 PASSWORD = os.getenv("PROXY_PASSWORD")
@@ -54,7 +44,9 @@ PROXIES = {
 # -------------------------------------------------------------
 # Crop Function
 # -------------------------------------------------------------
-def crop_epaper_content(image_path: str) -> Optional[str]:
+def crop_epaper_content(image_path):
+    logger.info(f"Cropping image: {image_path}")
+
     try:
         with Image.open(image_path) as img:
             width, height = img.size
@@ -69,24 +61,40 @@ def crop_epaper_content(image_path: str) -> Optional[str]:
             cropped_img = img.crop(crop_box)
 
             base_name, ext = os.path.splitext(os.path.basename(image_path))
-            cropped_path = os.path.join(FINAL_DIR, f"{base_name}_cropped{ext}")
+            output_dir = "scraped_images"
+            os.makedirs(output_dir, exist_ok=True)
+            cropped_path = os.path.join(output_dir, f"{base_name}_cropped{ext}")
 
             cropped_img.save(cropped_path)
             logger.info(f"Saved cropped image: {cropped_path}")
 
-        os.remove(image_path)
-        return cropped_path
+            os.remove(image_path)
+            logger.info(f"Deleted original temp file: {image_path}")
+
+            # return cropped_path
+            return os.path.abspath(cropped_path)
 
     except Exception as e:
-        logger.error(f"Cropping failed: {e}")
+        logger.error(f"Cropping error: {e}")
         return None
 
 # -------------------------------------------------------------
-# Capture Screenshot
+# Main Capture Logic (NO FREE PROXIES, ONLY PAID PROXY)
 # -------------------------------------------------------------
 def capture_screenshot(url: str, page_number: int) -> Optional[str]:
+    logger.info("Testing outbound IP via paid proxy...")
+
+    try:
+        test = requests.get("https://api.ipify.org?format=json", proxies=PROXIES, timeout=15)
+        logger.info(f"Proxy Outbound IP: {test.text}")
+    except Exception as e:
+        logger.error(f"Proxy test failed (proxy may not be working!): {e}")
+
+    logger.info("Starting screenshot capture using PAID PROXY...")
+
     try:
         with sync_playwright() as p:
+
             browser = p.chromium.launch(
                 headless=True,
                 proxy={
@@ -94,77 +102,107 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
                     "username": USERNAME,
                     "password": PASSWORD
                 }
+                # ❌ DO NOT use proxy for Playwright for Sandesh
             )
 
             context = browser.new_context(
                 viewport={"width": 1920, "height": 1080},
-                device_scale_factor=2
+                device_scale_factor=2.0
+            )
+            page = context.new_page()
+
+            logger.info(f"Navigating to: {url}")
+
+            # page.goto(url, timeout=60000)   # NOW WORKS
+            page.goto(
+                url,
+                wait_until="domcontentloaded",
+                timeout=90000
             )
 
-            page = context.new_page()
-            logger.info(f"Navigating to {url}")
 
-            page.goto(url, wait_until="domcontentloaded", timeout=90000)
 
-            page.wait_for_selector("img.epaper-news-img", timeout=30000)
-            thumbs = page.locator("img.epaper-news-img").all()
+            page.wait_for_selector("img.epaper-news-img", timeout=25000)
+            images = page.locator("img.epaper-news-img").all()
+            logger.info(f"Found {len(images)} thumbnails.")
 
-            if page_number > len(thumbs):
-                raise RuntimeError("Requested page number does not exist")
+            if len(images) < page_number:
+                logger.error("Requested page number does not exist.")
+                browser.close()
+                return None
 
-            thumbs[page_number - 1].click()
+            images[page_number - 1].click()
+            logger.info(f"Clicked page {page_number}")
+
             page.wait_for_timeout(3000)
 
-            zoom_btn = page.locator("a.new_zoom")
-            if zoom_btn.count() > 0:
-                zoom_btn.click()
+            zoom_button = page.locator("a.new_zoom")
+            if zoom_button.count() > 0:
+                logger.info("Clicking zoom button...")
+                zoom_button.click()
                 page.wait_for_timeout(2000)
 
             page.wait_for_selector("img.epaper-zoom-modal-page", timeout=15000)
-            img_url = page.locator("img.epaper-zoom-modal-page").get_attribute("src")
 
-            if not img_url:
-                raise RuntimeError("Image URL not found")
+            high_res_img = page.locator("img.epaper-zoom-modal-page")
 
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            temp_path = os.path.join(
-                TEMP_DIR, f"sandesh_page_{page_number}_{timestamp}.jpg"
-            )
+            src = high_res_img.get_attribute("src")
+            logger.info(f"High-quality image URL: {src}")
 
-            img_resp = requests.get(
-                img_url,
-                headers={"User-Agent": "Mozilla/5.0"},
-                proxies=PROXIES,
-                timeout=30
-            )
-            img_resp.raise_for_status()
+            if not src:
+                logger.error("SRC attribute empty.")
+                browser.close()
+                return None
 
-            with open(temp_path, "wb") as f:
+            temp_dir = "temp_screenshots"
+            os.makedirs(temp_dir, exist_ok=True)
+
+            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+            filename = f"sandesh_page_{page_number}_{timestamp}.jpg"
+            file_path = os.path.join(temp_dir, filename)
+
+            logger.info("Downloading image via paid proxy...")
+
+            img_resp = requests.get(src, headers={"User-Agent": "Mozilla/5.0"}, proxies=PROXIES, timeout=30)
+
+            if img_resp.status_code != 200:
+                logger.error("Failed to download e-paper image.")
+                browser.close()
+                return None
+
+            with open(file_path, "wb") as f:
                 f.write(img_resp.content)
 
+            logger.info(f"Saved full image: {file_path}")
+
             browser.close()
-            return crop_epaper_content(temp_path)
+            return crop_epaper_content(file_path)
 
     except Exception as e:
-        logger.error(f"Sandesh capture failed: {e}")
+        logger.error(f"Scraping error: {e}")
         return None
 
 # -------------------------------------------------------------
 # MAIN
 # -------------------------------------------------------------
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description="Scrape Sandesh e-paper using PAID PROXY.")
     parser.add_argument("--url", required=True)
     parser.add_argument("--page", required=True, type=int)
+
     args = parser.parse_args()
+
+    logger.info("Program started.")
+    logger.info(f"URL: {args.url}, Page: {args.page}")
 
     result = capture_screenshot(args.url, args.page)
 
-    if result and os.path.exists(result):
+    if result:
+        logger.info(f"Final cropped image: {result}")
         print(f"RESULT:{result}", flush=True)
     else:
+        logger.error("Scraping failed.")
         print("RESULT:", flush=True)
-        sys.exit(1)
 
 if __name__ == "__main__":
     main()
