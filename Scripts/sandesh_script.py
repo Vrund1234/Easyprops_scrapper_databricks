@@ -99,6 +99,12 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
             # 🔥 Full browser proxy (your server IP never touches the site)
             browser = p.chromium.launch(
                 headless=True,
+                args=[
+                    "--no-sandbox",
+                    "--disable-setuid-sandbox",
+                    "--disable-dev-shm-usage",
+                    "--disable-gpu"
+                ],
                 proxy={
                     "server": PROXY_SERVER,
                     "username": USERNAME,
