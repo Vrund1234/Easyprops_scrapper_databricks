@@ -99,17 +99,18 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
             # 🔥 Full browser proxy (your server IP never touches the site)
             browser = p.chromium.launch(
                 headless=True,
-                args=[
-                    "--no-sandbox",
-                    "--disable-setuid-sandbox",
-                    "--disable-dev-shm-usage",
-                    "--disable-gpu"
-                ],
                 proxy={
                     "server": PROXY_SERVER,
                     "username": USERNAME,
                     "password": PASSWORD
-                }
+                },
+                args=[
+                    "--disable-web-security",
+                    "--disable-features=IsolateOrigins,site-per-process",
+                    "--ignore-certificate-errors",
+                    "--disable-dev-shm-usage",
+                    "--no-sandbox",
+                ]
             )
 
             context = browser.new_context(
@@ -120,11 +121,49 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
 
             # 🔍 Attach page-level debug listeners (VERY IMPORTANT)
             page.on("console", lambda msg: logger.info(f"PAGE LOG: {msg.type}: {msg.text}"))
-            page.on("pageerror", lambda err: logger.error(f"PAGE ERROR: {err}"))
-            page.on("requestfailed", lambda req: logger.error(f"REQUEST FAILED: {req.url}"))
+            # page.on("pageerror", lambda err: logger.error(f"PAGE ERROR: {err}"))
+            page.on("pageerror", lambda err: logger.warning(f"PAGE JS ERROR (ignored): {err}"))
+            # page.on("requestfailed", lambda req: logger.error(f"REQUEST FAILED: {req.url}"))
+            page.on("requestfailed", lambda req: None)
 
 
             logger.info(f"Navigating to: {url}")
+
+            def block_unwanted(route, request):
+                blocked_keywords = [
+                    "doubleclick",
+                    "googlesyndication",
+                    "adsystem",
+                    "adservice",
+                    "analytics",
+                    "google-analytics",
+                    "taboola",
+                    "outbrain",
+                    "criteo",
+                    "pubmatic",
+                    "openx",
+                    "rubicon",
+                    "inmobi",
+                    "smaato",
+                    "teads",
+                    "yahoo",
+                    "adnxs",
+                    "3lift",
+                    "adsrvr",
+                    "bid",
+                    "tracking",
+                    "pixel",
+                    "sync"
+                ]
+
+                if any(k in request.url.lower() for k in blocked_keywords):
+                    route.abort()
+                else:
+                    route.continue_()
+
+            context.route("**/*", block_unwanted)
+
+
             page.goto(url, wait_until="domcontentloaded", timeout=60000)
 
             # page.wait_for_selector("img.epaper-news-img", timeout=25000)
@@ -132,7 +171,11 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
             # page.wait_for_selector("img.epaper-news-img", state="attached")
 
             try:
-                page.wait_for_selector("img.epaper-news-img", timeout=25000)
+                # page.wait_for_selector("img.epaper-news-img", timeout=25000)
+                page.wait_for_function(
+                    "() => document.querySelectorAll('img.epaper-news-img').length > 0",
+                    timeout=60000
+                )
                 page.set_default_timeout(90000)
                 page.wait_for_selector("img.epaper-news-img", state="attached")
             except Exception as e:
@@ -178,15 +221,40 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
             filename = f"sandesh_{page_number}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.jpg"
             file_path = os.path.join(temp_dir, filename)
 
-            img_resp = requests.get(
-                src,
-                headers={"User-Agent": "Mozilla/5.0"},
-                proxies=PROXIES,
-                timeout=40
-            )
+            # img_resp = requests.get(
+            #     src,
+            #     headers={"User-Agent": "Mozilla/5.0"},
+            #     proxies=PROXIES,
+            #     timeout=40
+            # )
+
+            # with open(file_path, "wb") as f:
+            #     f.write(img_resp.content)
+
+            if not src:
+                logger.error("❌ Image src is empty")
+                browser.close()
+                return None
+
+            logger.info("Downloading image via browser context...")
+
+            img_bytes = page.evaluate("""
+            async (url) => {
+                const res = await fetch(url, { credentials: 'include' });
+                if (!res.ok) return null;
+                const buf = await res.arrayBuffer();
+                return Array.from(new Uint8Array(buf));
+            }
+            """, src)
+
+            if not img_bytes:
+                logger.error("❌ Image download failed inside browser")
+                browser.close()
+                return None
 
             with open(file_path, "wb") as f:
-                f.write(img_resp.content)
+                f.write(bytes(img_bytes))
+
 
             browser.close()
             return crop_epaper_content(file_path)
@@ -209,7 +277,8 @@ def main():
     if result:
         print(f"RESULT:{result}", flush=True)
     else:
-        print("RESULT:", flush=True)
+        print("ERROR:SCRAPE_FAILED", flush=True)
+        sys.exit(1)
 
 if __name__ == "__main__":
     main()
