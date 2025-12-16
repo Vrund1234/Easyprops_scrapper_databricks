@@ -7,10 +7,6 @@ from playwright.sync_api import sync_playwright
 from PIL import Image
 import argparse
 from typing import Optional
-from dotenv import load_dotenv
-import os
-
-load_dotenv()  # loads .env into environment
 
 # -------------------------------------------------------------
 # Logging Setup
@@ -28,16 +24,12 @@ logging.basicConfig(
 logger = logging.getLogger()
 
 # -------------------------------------------------------------
-# PAID PROXY (Only this IP will be exposed)
+# PAID PROXY SETTINGS (PUT REAL CREDENTIALS HERE)
 # -------------------------------------------------------------
-USERNAME = os.getenv("PROXY_USERNAME")
-PASSWORD = os.getenv("PROXY_PASSWORD")
-HOST = os.getenv("PROXY_HOST")
-PORT = os.getenv("PROXY_PORT")
-
-
-PROXY_SERVER = f"http://{HOST}:{PORT}"
-PROXY_AUTH = (USERNAME, PASSWORD)
+USERNAME = "Easyprops2025-zone-resi"
+PASSWORD = "Easyprops2025"
+HOST = "9cae4fbf6e906075.ika.na.pyproxy.io"
+PORT = "16666"
 
 PROXY_URL = f"http://{USERNAME}:{PASSWORD}@{HOST}:{PORT}"
 
@@ -47,7 +39,7 @@ PROXIES = {
 }
 
 # -------------------------------------------------------------
-# Crop
+# Crop Function
 # -------------------------------------------------------------
 def crop_epaper_content(image_path):
     logger.info(f"Cropping image: {image_path}")
@@ -71,130 +63,64 @@ def crop_epaper_content(image_path):
             cropped_path = os.path.join(output_dir, f"{base_name}_cropped{ext}")
 
             cropped_img.save(cropped_path)
+            logger.info(f"Saved cropped image: {cropped_path}")
 
             os.remove(image_path)
-            # return cropped_path
-            return os.path.abspath(cropped_path)
+            logger.info(f"Deleted original temp file: {image_path}")
 
+            return cropped_path
 
     except Exception as e:
         logger.error(f"Cropping error: {e}")
         return None
 
 # -------------------------------------------------------------
-# Main Capture (Fully Proxy Protected)
+# Main Capture Logic (NO FREE PROXIES, ONLY PAID PROXY)
 # -------------------------------------------------------------
 def capture_screenshot(url: str, page_number: int) -> Optional[str]:
-
     logger.info("Testing outbound IP via paid proxy...")
+
     try:
-        test = requests.get("https://api.ipify.org?format=json", proxies=PROXIES, timeout=20)
+        test = requests.get("https://api.ipify.org?format=json", proxies=PROXIES, timeout=15)
         logger.info(f"Proxy Outbound IP: {test.text}")
     except Exception as e:
-        logger.error(f"Proxy test failed: {e}")
+        logger.error(f"Proxy test failed (proxy may not be working!): {e}")
 
     logger.info("Starting screenshot capture using PAID PROXY...")
 
     try:
         with sync_playwright() as p:
 
-            # 🔥 Full browser proxy (your server IP never touches the site)
             browser = p.chromium.launch(
                 headless=True,
                 proxy={
-                    "server": PROXY_SERVER,
+                    "server": f"http://{HOST}:{PORT}",
                     "username": USERNAME,
                     "password": PASSWORD
-                },
-                args=[
-                    "--disable-web-security",
-                    "--disable-features=IsolateOrigins,site-per-process",
-                    "--ignore-certificate-errors",
-                    "--disable-dev-shm-usage",
-                    "--no-sandbox",
-                ]
+                }
+                # ❌ DO NOT use proxy for Playwright for Sandesh
             )
 
             context = browser.new_context(
                 viewport={"width": 1920, "height": 1080},
-                user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36",
+                device_scale_factor=2.0
             )
             page = context.new_page()
 
-            # 🔍 Attach page-level debug listeners (VERY IMPORTANT)
-            page.on("console", lambda msg: logger.info(f"PAGE LOG: {msg.type}: {msg.text}"))
-            # page.on("pageerror", lambda err: logger.error(f"PAGE ERROR: {err}"))
-            page.on("pageerror", lambda err: logger.warning(f"PAGE JS ERROR (ignored): {err}"))
-            # page.on("requestfailed", lambda req: logger.error(f"REQUEST FAILED: {req.url}"))
-            page.on("requestfailed", lambda req: None)
-
-
             logger.info(f"Navigating to: {url}")
 
-            def block_unwanted(route, request):
-                blocked_keywords = [
-                    "doubleclick",
-                    "googlesyndication",
-                    "adsystem",
-                    "adservice",
-                    "analytics",
-                    "google-analytics",
-                    "taboola",
-                    "outbrain",
-                    "criteo",
-                    "pubmatic",
-                    "openx",
-                    "rubicon",
-                    "inmobi",
-                    "smaato",
-                    "teads",
-                    "yahoo",
-                    "adnxs",
-                    "3lift",
-                    "adsrvr",
-                    "bid",
-                    "tracking",
-                    "pixel",
-                    "sync"
-                ]
-
-                if any(k in request.url.lower() for k in blocked_keywords):
-                    route.abort()
-                else:
-                    route.continue_()
-
-            context.route("**/*", block_unwanted)
+            # page.goto(url, timeout=60000)   # NOW WORKS
+            page.goto(
+                url,
+                wait_until="domcontentloaded",
+                timeout=90000
+            )
 
 
-            page.goto(url, wait_until="domcontentloaded", timeout=60000)
 
-            # page.wait_for_selector("img.epaper-news-img", timeout=25000)
-            # page.set_default_timeout(90000)
-            # page.wait_for_selector("img.epaper-news-img", state="attached")
-
-            try:
-                # page.wait_for_selector("img.epaper-news-img", timeout=25000)
-                page.wait_for_function(
-                    "() => document.querySelectorAll('img.epaper-news-img').length > 0",
-                    timeout=60000
-                )
-                page.set_default_timeout(90000)
-                page.wait_for_selector("img.epaper-news-img", state="attached")
-            except Exception as e:
-                logger.error("❌ Failed to find epaper image selector")
-
-                debug_path = "temp_screenshots/server_debug_selector.png"
-                page.screenshot(path=debug_path, full_page=True)
-                logger.error(f"📸 Screenshot saved at: {debug_path}")
-
-                browser.close()
-                return None
-
-            page.evaluate("window.scrollBy(0, 1000)")
-            page.wait_for_timeout(1000)
-
+            page.wait_for_selector("img.epaper-news-img", timeout=25000)
             images = page.locator("img.epaper-news-img").all()
-
+            logger.info(f"Found {len(images)} thumbnails.")
 
             if len(images) < page_number:
                 logger.error("Requested page number does not exist.")
@@ -202,61 +128,48 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
                 return None
 
             images[page_number - 1].click()
-            page.wait_for_timeout(2000)
+            logger.info(f"Clicked page {page_number}")
 
-            zoom = page.locator("a.new_zoom")
-            if zoom.count() > 0:
-                zoom.click()
+            page.wait_for_timeout(3000)
+
+            zoom_button = page.locator("a.new_zoom")
+            if zoom_button.count() > 0:
+                logger.info("Clicking zoom button...")
+                zoom_button.click()
                 page.wait_for_timeout(2000)
 
-            page.wait_for_selector("img.epaper-zoom-modal-page", timeout=30000)
+            page.wait_for_selector("img.epaper-zoom-modal-page", timeout=15000)
 
-            src = page.locator("img.epaper-zoom-modal-page").get_attribute("src")
-            logger.info(f"Image URL: {src}")
+            high_res_img = page.locator("img.epaper-zoom-modal-page")
 
-            # ---------------------------------------------------------
-            # DOWNLOAD IMAGE via PROXY (server IP stays hidden)
-            # ---------------------------------------------------------
-            temp_dir = "temp_screenshots"
-            os.makedirs(temp_dir, exist_ok=True)
-
-            filename = f"sandesh_{page_number}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.jpg"
-            file_path = os.path.join(temp_dir, filename)
-
-            # img_resp = requests.get(
-            #     src,
-            #     headers={"User-Agent": "Mozilla/5.0"},
-            #     proxies=PROXIES,
-            #     timeout=40
-            # )
-
-            # with open(file_path, "wb") as f:
-            #     f.write(img_resp.content)
+            src = high_res_img.get_attribute("src")
+            logger.info(f"High-quality image URL: {src}")
 
             if not src:
-                logger.error("❌ Image src is empty")
+                logger.error("SRC attribute empty.")
                 browser.close()
                 return None
 
-            logger.info("Downloading image via browser context...")
+            temp_dir = "temp_screenshots"
+            os.makedirs(temp_dir, exist_ok=True)
 
-            img_bytes = page.evaluate("""
-            async (url) => {
-                const res = await fetch(url, { credentials: 'include' });
-                if (!res.ok) return null;
-                const buf = await res.arrayBuffer();
-                return Array.from(new Uint8Array(buf));
-            }
-            """, src)
+            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+            filename = f"sandesh_page_{page_number}_{timestamp}.jpg"
+            file_path = os.path.join(temp_dir, filename)
 
-            if not img_bytes:
-                logger.error("❌ Image download failed inside browser")
+            logger.info("Downloading image via paid proxy...")
+
+            img_resp = requests.get(src, headers={"User-Agent": "Mozilla/5.0"}, proxies=PROXIES, timeout=30)
+
+            if img_resp.status_code != 200:
+                logger.error("Failed to download e-paper image.")
                 browser.close()
                 return None
 
             with open(file_path, "wb") as f:
-                f.write(bytes(img_bytes))
+                f.write(img_resp.content)
 
+            logger.info(f"Saved full image: {file_path}")
 
             browser.close()
             return crop_epaper_content(file_path)
@@ -269,18 +182,23 @@ def capture_screenshot(url: str, page_number: int) -> Optional[str]:
 # MAIN
 # -------------------------------------------------------------
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description="Scrape Sandesh e-paper using PAID PROXY.")
     parser.add_argument("--url", required=True)
     parser.add_argument("--page", required=True, type=int)
+
     args = parser.parse_args()
+
+    logger.info("Program started.")
+    logger.info(f"URL: {args.url}, Page: {args.page}")
 
     result = capture_screenshot(args.url, args.page)
 
     if result:
+        logger.info(f"Final cropped image: {result}")
         print(f"RESULT:{result}", flush=True)
     else:
-        print("ERROR:SCRAPE_FAILED", flush=True)
-        sys.exit(1)
+        logger.error("Scraping failed.")
+        print("RESULT:", flush=True)
 
 if __name__ == "__main__":
     main()
