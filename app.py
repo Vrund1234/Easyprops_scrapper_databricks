@@ -247,44 +247,30 @@ else:
                         proc = subprocess.Popen(
                             command,
                             stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE,   # ✅ capture stderr
-                            text=True,
-                            bufsize=1
+                            stderr=sys.stderr,
+                            text=True
                         )
 
                         img_path = None
-                        stderr_lines = []
 
-                        # Read stdout line-by-line
                         for line in proc.stdout:
-                            line = line.strip()
-                            if not line:
-                                continue
+                            sys.stdout.write(line)
+                            line_clean = line.strip()
 
-                            # Debug print
-                            print(line)
+                            # Accept "RESULT:" style
+                            if line_clean.startswith("RESULT:"):
+                                img_path = line_clean.replace("RESULT:", "").strip()
 
-                            if line.startswith("RESULT:"):
-                                img_path = line.replace("RESULT:", "").strip()
+                            # Accept plain file path style
+                            elif line_clean.lower().endswith((".png", ".jpg", ".jpeg")):
+                                img_path = line_clean
 
-                            elif line.lower().endswith((".png", ".jpg", ".jpeg")):
-                                img_path = line
-
-                        # Read stderr AFTER process ends
-                        stderr_output = proc.stderr.read().strip()
                         proc.wait()
 
-                        # ---- DECISION LOGIC ----
-                        if proc.returncode != 0:
-                            if stderr_output:
-                                source['error_message'] = f"Scraper failed:\n{stderr_output}"
-                            else:
-                                source['error_message'] = "Scraper failed with no error output."
-                        elif img_path and os.path.exists(img_path):
+                        if img_path and os.path.exists(img_path):
                             source['image_to_process'] = source['preview_image'] = img_path
                         else:
-                            source['error_message'] = "Scraper finished but did not return a valid image."
-
+                            source['error_message'] = "Scraper ran but returned no valid output path."
 
 
                     except Exception as e:
