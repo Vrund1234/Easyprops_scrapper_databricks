@@ -7,6 +7,8 @@ import logging
 from datetime import datetime
 from typing import Optional
 import requests
+import zipfile
+import tempfile
 
 from dotenv import load_dotenv
 
@@ -60,17 +62,88 @@ PROXIES = {
 logger.info(f"Proxy host: {PROXY_HOST}")
 logger.info("Proxy authentication loaded successfully.")
 
+def create_proxy_extension(username, password, host, port):
+    manifest = """
+    {
+        "version": "1.0.0",
+        "manifest_version": 2,
+        "name": "Proxy Auth Extension",
+        "permissions": [
+            "proxy",
+            "tabs",
+            "unlimitedStorage",
+            "storage",
+            "<all_urls>",
+            "webRequest",
+            "webRequestBlocking"
+        ],
+        "background": {
+            "scripts": ["background.js"]
+        }
+    }
+    """
+
+    background = f"""
+    var config = {{
+        mode: "fixed_servers",
+        rules: {{
+            singleProxy: {{
+                scheme: "http",
+                host: "{host}",
+                port: parseInt({port})
+            }},
+            bypassList: ["localhost"]
+        }}
+    }};
+
+    chrome.proxy.settings.set({{value: config, scope: "regular"}}, function() {{}});
+
+    chrome.webRequest.onAuthRequired.addListener(
+        function(details) {{
+            return {{
+                authCredentials: {{
+                    username: "{username}",
+                    password: "{password}"
+                }}
+            }};
+        }},
+        {{urls: ["<all_urls>"]}},
+        ["blocking"]
+    );
+    """
+
+    temp_dir = tempfile.mkdtemp()
+    zip_path = os.path.join(temp_dir, "proxy_auth.zip")
+
+    with zipfile.ZipFile(zip_path, "w") as zp:
+        zp.writestr("manifest.json", manifest)
+        zp.writestr("background.js", background)
+
+    return zip_path
+
+
 # -------------------------------------------------------------
 # Selenium WebDriver (FULL PROXY)
 # -------------------------------------------------------------
-def create_driver(is_headless=True):
+def create_driver(is_headless=False):
     logger.info("Initializing Chrome WebDriver...")
     logger.info(f"Headless mode: {is_headless}")
 
     os.environ["DISPLAY"] = ":1"
 
     chrome_options = Options()
-    chrome_options.add_argument(f"--proxy-server=http://{PROXY_HOST}:{PROXY_PORT}")
+    # chrome_options.add_argument(f"--proxy-server=http://{PROXY_HOST}:{PROXY_PORT}")
+    # chrome_options.add_argument(
+    # f"--proxy-server=http://{PROXY_USERNAME}:{PROXY_PASSWORD}@{PROXY_HOST}:{PROXY_PORT}"    
+    # )
+    proxy_ext = create_proxy_extension(
+        PROXY_USERNAME,
+        PROXY_PASSWORD,
+        PROXY_HOST,
+        PROXY_PORT
+    )
+    chrome_options.add_extension(proxy_ext)
+
     chrome_options.add_argument("user-data-dir=/app/DivyaBaskarChromeProfile")
     chrome_options.add_argument("--no-sandbox")
     chrome_options.add_argument("--disable-dev-shm-usage")
@@ -86,18 +159,18 @@ def create_driver(is_headless=True):
         logger.info("Starting Chrome driver...")
         driver = webdriver.Chrome(options=chrome_options)
 
-        logger.info("Enabling Chrome DevTools Protocol...")
-        driver.execute_cdp_cmd("Network.enable", {})
+        # logger.info("Enabling Chrome DevTools Protocol...")
+        # driver.execute_cdp_cmd("Network.enable", {})
 
-        logger.info("Injecting Proxy-Authorization header...")
-        auth_header = base64.b64encode(
-            f"{PROXY_USERNAME}:{PROXY_PASSWORD}".encode()
-        ).decode()
+        # logger.info("Injecting Proxy-Authorization header...")
+        # auth_header = base64.b64encode(
+        #     f"{PROXY_USERNAME}:{PROXY_PASSWORD}".encode()
+        # ).decode()
 
-        driver.execute_cdp_cmd(
-            "Network.setExtraHTTPHeaders",
-            {"headers": {"Proxy-Authorization": f"Basic {auth_header}"}}
-        )
+        # driver.execute_cdp_cmd(
+        #     "Network.setExtraHTTPHeaders",
+        #     {"headers": {"Proxy-Authorization": f"Basic {auth_header}"}}
+        # )
 
         logger.info("Chrome driver launched successfully with proxy.")
         return driver
@@ -208,9 +281,17 @@ def extract_and_download_image(driver) -> Optional[str]:
 # -------------------------------------------------------------
 # MAIN
 # -------------------------------------------------------------
-def main_scraper(url: str, headless: bool) -> Optional[str]:
+# def main_scraper(url: str, headless: bool) -> Optional[str]:
+def main_scraper(url: str) -> Optional[str]:
     logger.info("Starting scraper...")
     logger.info(f"Target URL: {url}")
+
+    # 🔑 AUTO headless logic (STREAMLIT SAFE)
+    headless = True
+    if "divyabhaskar.co.in" in url:
+        headless = False
+
+    logger.info(f"Final headless mode: {headless}")
 
     driver = create_driver(is_headless=headless)
     if not driver:
@@ -221,13 +302,22 @@ def main_scraper(url: str, headless: bool) -> Optional[str]:
         logger.info("Navigating to target URL...")
         driver.get(url)
 
+        # 🔐 Allow manual login ONLY for Divya Bhaskar
+        if not headless:
+            logger.info("Waiting 120s for Divya Bhaskar login via VNC...")
+            time.sleep(120)
+
         logger.info("Page loaded. Beginning extraction...")
         return extract_and_download_image(driver)
 
     finally:
-        logger.info("Closing browser...")
-        driver.quit()
-        logger.info("Browser closed.")
+        if headless:
+            logger.info("Closing browser (headless mode)...")
+            driver.quit()
+            logger.info("Browser closed.")
+        else:
+            logger.info("Keeping browser open for VNC debugging/login.")
+
 
 # -------------------------------------------------------------
 # CLI
@@ -235,8 +325,10 @@ def main_scraper(url: str, headless: bool) -> Optional[str]:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--url", required=True)
-    parser.add_argument("--no-headless", action="store_true")
+    # parser.add_argument("--no-headless", action="store_true")
     args = parser.parse_args()
 
-    result = main_scraper(args.url, headless=not args.no_headless)
+    # result = main_scraper(args.url, headless=not args.no_headless)
+    result = main_scraper(args.url)
+
     print(os.path.abspath(result) if result else "", flush=True)
