@@ -304,8 +304,8 @@ def main_scraper(url: str) -> Optional[str]:
 
         # 🔐 Allow manual login ONLY for Divya Bhaskar
         if not headless:
-            logger.info("Waiting 120s for Divya Bhaskar login via VNC...")
-            time.sleep(120)
+            logger.info("Waiting 60s for Divya Bhaskar login via VNC...")
+            time.sleep(60)
 
         logger.info("Page loaded. Beginning extraction...")
         return extract_and_download_image(driver)
